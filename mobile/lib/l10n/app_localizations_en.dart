@@ -512,6 +512,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not join the plug hotspot. Approve Connect, or open Wi‑Fi settings.';
 
   @override
+  String get softApErrorScanFailed =>
+      'Wi‑Fi scan did not finish. Wait a few seconds, then try again — or open Wi‑Fi settings and check the list there.';
+
+  @override
   String get softApErrorUnsupported =>
       'This phone cannot join Wi‑Fi from the app. Open Wi‑Fi settings, join the plug hotspot, then return.';
 
@@ -578,7 +582,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get apPrepare3 =>
-      '3. Next you briefly join the plug hotspot only to send home Wi‑Fi — then the plug uses internet/MQTT. No local-only control mode.';
+      '3. Next you briefly join the plug’s own Wi‑Fi only to send your home network name and password. After that, control works over the internet from the app.';
 
   @override
   String get apSerialOnlineTitle => 'Enter serial while online';

@@ -1010,6 +1010,12 @@ abstract class AppLocalizations {
   /// **'Could not join the plug hotspot. Approve Connect, or open Wi‑Fi settings.'**
   String get softApErrorUnavailable;
 
+  /// No description provided for @softApErrorScanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi‑Fi scan did not finish. Wait a few seconds, then try again — or open Wi‑Fi settings and check the list there.'**
+  String get softApErrorScanFailed;
+
   /// No description provided for @softApErrorUnsupported.
   ///
   /// In en, this message translates to:
@@ -1127,7 +1133,7 @@ abstract class AppLocalizations {
   /// No description provided for @apPrepare3.
   ///
   /// In en, this message translates to:
-  /// **'3. Next you briefly join the plug hotspot only to send home Wi‑Fi — then the plug uses internet/MQTT. No local-only control mode.'**
+  /// **'3. Next you briefly join the plug’s own Wi‑Fi only to send your home network name and password. After that, control works over the internet from the app.'**
   String get apPrepare3;
 
   /// No description provided for @apSerialOnlineTitle.

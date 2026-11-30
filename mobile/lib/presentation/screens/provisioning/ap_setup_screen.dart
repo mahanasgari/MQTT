@@ -188,6 +188,8 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
           return l10n.noPlugHotspotFound;
         case SoftApWifiErrorCode.permission:
           return l10n.softApErrorPermission;
+        case SoftApWifiErrorCode.scanFailed:
+          return l10n.softApErrorScanFailed;
         case SoftApWifiErrorCode.unavailable:
           return l10n.softApErrorUnavailable;
         case SoftApWifiErrorCode.unsupported:
@@ -940,7 +942,9 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
               child: Text(l10n.apOpenAppSettings),
             ),
           if (_scanIssue == SoftApWifiErrorCode.wifiOff ||
-              _scanIssue == SoftApWifiErrorCode.empty)
+              _scanIssue == SoftApWifiErrorCode.empty ||
+              _scanIssue == SoftApWifiErrorCode.noPlug ||
+              _scanIssue == SoftApWifiErrorCode.scanFailed)
             TextButton(
               onPressed: () =>
                   _openRecoverySetting(SoftApWifi.openWifiSettings),
@@ -1106,13 +1110,14 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
               ?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 12),
-        Text(
-          _canJoinInApp == true && !_manualJoin
-              ? l10n.apConnectBody
-              : l10n.apManualJoinHelp(ssid),
-          style: TextStyle(fontSize: 15, color: Colors.grey[700], height: 1.6),
-        ),
-        const SizedBox(height: 16),
+        if (_canJoinInApp != null)
+          Text(
+            _canJoinInApp == true && !_manualJoin
+                ? l10n.apConnectBody
+                : l10n.apManualJoinHelp(ssid),
+            style: TextStyle(fontSize: 15, color: Colors.grey[700], height: 1.6),
+          ),
+        if (_canJoinInApp != null) const SizedBox(height: 16),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(16),
@@ -1140,6 +1145,10 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
             ],
           ),
         ),
+        if (_canJoinInApp == null) ...[
+          const SizedBox(height: 24),
+          const Center(child: CircularProgressIndicator()),
+        ],
         if (_connectingAp) ...[
           const SizedBox(height: 24),
           const Center(child: CircularProgressIndicator()),
@@ -1160,7 +1169,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
           ),
         ],
         const Spacer(),
-        if (!_connectingAp)
+        if (!_connectingAp && _canJoinInApp != null)
           _bottomNav(
             l10n: l10n,
             continueLabel: _apReady
@@ -1174,7 +1183,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
                 ? () => _connectThenSend(allowInAppJoin: false)
                 : _nextStep,
           ),
-        if (!_connectingAp) ...[
+        if (!_connectingAp && _canJoinInApp != null) ...[
           if (_manualJoin || _canJoinInApp == true)
             Center(
               child: TextButton(

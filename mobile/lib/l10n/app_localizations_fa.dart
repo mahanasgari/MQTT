@@ -512,6 +512,10 @@ class AppLocalizationsFa extends AppLocalizations {
       'به هات‌اسپات پریز وصل نشد. Connect را تأیید کنید یا تنظیمات وای‌فای را باز کنید.';
 
   @override
+  String get softApErrorScanFailed =>
+      'اسکن وای‌فای تمام نشد. چند ثانیه صبر کنید و دوباره تلاش کنید — یا تنظیمات وای‌فای را باز کنید و فهرست آنجا را ببینید.';
+
+  @override
   String get softApErrorUnsupported =>
       'این گوشی نمی‌تواند از داخل اپ به وای‌فای وصل شود. تنظیمات وای‌فای را باز کنید، به هات‌اسپات پریز وصل شوید و برگردید.';
 
@@ -577,7 +581,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get apPrepare3 =>
-      '۳. بعد فقط کوتاه به هات‌اسپات پریز وصل می‌شوید تا وای‌فای خانه را بدهید — سپس کنترل از اینترنت/MQTT است، نه حالت محلی.';
+      '۳. بعد فقط کوتاه به وای‌فای خودِ پریز وصل می‌شوید تا نام و رمز وای‌فای خانه را بفرستید. بعد از آن کنترل از اینترنت و داخل اپ انجام می‌شود.';
 
   @override
   String get apSerialOnlineTitle => 'سریال را آنلاین وارد کنید';

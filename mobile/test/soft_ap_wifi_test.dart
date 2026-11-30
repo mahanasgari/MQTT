@@ -59,7 +59,9 @@ void main() {
     'WIFI_OFF': SoftApWifiErrorCode.wifiOff,
     'PERMISSION': SoftApWifiErrorCode.permission,
     'EMPTY': SoftApWifiErrorCode.empty,
-    'UNAVAILABLE': SoftApWifiErrorCode.unavailable,
+    'UNAVAILABLE': SoftApWifiErrorCode.scanFailed,
+    'CANCELLED': SoftApWifiErrorCode.scanFailed,
+    'SCAN': SoftApWifiErrorCode.scanFailed,
     'UNSUPPORTED': SoftApWifiErrorCode.unsupported,
   }.entries) {
     test('plug scan preserves native error ${entry.key}', () async {
@@ -70,6 +72,17 @@ void main() {
       await expectLater(SoftApWifi.scanPlugHotspots(), scanError(entry.value));
     });
   }
+
+  test('connect UNAVAILABLE stays join-unavailable not scanFailed', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'connectToSsid');
+      throw PlatformException(code: 'UNAVAILABLE');
+    });
+    await expectLater(
+      SoftApWifi.connect('SmartPlug-C873'),
+      scanError(SoftApWifiErrorCode.unavailable),
+    );
+  });
 
   test('hidden networks yield empty and home-only scans yield noPlug',
       () async {

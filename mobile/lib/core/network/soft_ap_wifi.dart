@@ -8,6 +8,8 @@ enum SoftApWifiErrorCode {
   unsupported,
   permission,
   unavailable,
+  /// Scan throttled / already in progress / transient Wi‑Fi scan failure.
+  scanFailed,
   notReachable,
   settings,
   unknown,
@@ -70,7 +72,8 @@ class SoftApWifi {
         'PERMISSION' => SoftApWifiErrorCode.permission,
         'EMPTY' => SoftApWifiErrorCode.empty,
         'UNSUPPORTED' => SoftApWifiErrorCode.unsupported,
-        'UNAVAILABLE' || 'CANCELLED' => SoftApWifiErrorCode.unavailable,
+        // Scan-only: never reuse SoftAP-join "unavailable" copy.
+        'UNAVAILABLE' || 'CANCELLED' || 'SCAN' => SoftApWifiErrorCode.scanFailed,
         _ => SoftApWifiErrorCode.unknown,
       };
       throw SoftApWifiException(
