@@ -11,6 +11,10 @@ enum SoftApWifiErrorCode {
   notReachable,
   settings,
   unknown,
+  locationOff,
+  wifiOff,
+  empty,
+  noPlug,
 }
 
 class SoftApWifiException implements Exception {
@@ -32,19 +36,43 @@ class SoftApWifi {
   static String ssidFromSerial(String serial) =>
       softApSsidFromSerial(serial, prefix: softApSsidPrefix);
 
+  static Future<bool> supportsInAppJoin() async {
+    try {
+      return await _channel.invokeMethod<bool>('supportsInAppJoin') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   static Future<List<NearbyWifi>> scanNetworks() async {
     try {
       final raw = await _channel.invokeMethod<List<dynamic>>('scanNetworks');
-      final parsed = (raw ?? const [])
-          .whereType<Map>()
-          .map(NearbyWifi.fromMap);
-      return mergeWifiScans(parsed);
+      final parsed = (raw ?? const []).whereType<Map>().map(NearbyWifi.fromMap);
+      final networks = mergeWifiScans(parsed);
+      if (networks.isEmpty) {
+        throw SoftApWifiException(
+          'No named Wi‑Fi networks found.',
+          code: SoftApWifiErrorCode.empty,
+        );
+      }
+      return networks;
     } on MissingPluginException {
-      return const [];
+      throw SoftApWifiException(
+        'Wi‑Fi scanning is unavailable on this platform.',
+        code: SoftApWifiErrorCode.unsupported,
+      );
     } on PlatformException catch (e) {
-      final code = e.code == 'PERMISSION'
-          ? SoftApWifiErrorCode.permission
-          : SoftApWifiErrorCode.unknown;
+      final code = switch (e.code) {
+        'LOCATION_OFF' => SoftApWifiErrorCode.locationOff,
+        'WIFI_OFF' => SoftApWifiErrorCode.wifiOff,
+        'PERMISSION' => SoftApWifiErrorCode.permission,
+        'EMPTY' => SoftApWifiErrorCode.empty,
+        'UNSUPPORTED' => SoftApWifiErrorCode.unsupported,
+        'UNAVAILABLE' || 'CANCELLED' => SoftApWifiErrorCode.unavailable,
+        _ => SoftApWifiErrorCode.unknown,
+      };
       throw SoftApWifiException(
         e.message ?? 'Could not list Wi‑Fi networks.',
         code: code,
@@ -54,9 +82,17 @@ class SoftApWifi {
 
   static Future<List<NearbyWifi>> scanPlugHotspots() async {
     final all = await scanNetworks();
-    return all
-        .where((n) => n.ssid.toUpperCase().startsWith(softApSsidPrefix.toUpperCase()))
+    final plugs = all
+        .where((n) =>
+            n.ssid.toUpperCase().startsWith(softApSsidPrefix.toUpperCase()))
         .toList();
+    if (plugs.isEmpty) {
+      throw SoftApWifiException(
+        'No plug hotspots found.',
+        code: SoftApWifiErrorCode.noPlug,
+      );
+    }
+    return plugs;
   }
 
   static Future<String?> currentSsid() async {
@@ -167,6 +203,38 @@ class SoftApWifi {
     } on PlatformException catch (e) {
       throw SoftApWifiException(
         e.message ?? 'Cannot open Wi‑Fi settings.',
+        code: SoftApWifiErrorCode.settings,
+      );
+    }
+  }
+
+  static Future<void> openAppSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openAppSettings');
+    } on MissingPluginException {
+      throw SoftApWifiException(
+        'Cannot open app settings.',
+        code: SoftApWifiErrorCode.settings,
+      );
+    } on PlatformException catch (e) {
+      throw SoftApWifiException(
+        e.message ?? 'Cannot open app settings.',
+        code: SoftApWifiErrorCode.settings,
+      );
+    }
+  }
+
+  static Future<void> openLocationSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openLocationSettings');
+    } on MissingPluginException {
+      throw SoftApWifiException(
+        'Cannot open Location settings from the app.',
+        code: SoftApWifiErrorCode.settings,
+      );
+    } on PlatformException catch (e) {
+      throw SoftApWifiException(
+        e.message ?? 'Cannot open Location settings.',
         code: SoftApWifiErrorCode.settings,
       );
     }

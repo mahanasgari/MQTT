@@ -14,6 +14,10 @@ class NearbyWifi {
   bool get is5g => frequency >= 4900;
   bool get is24g => frequency > 0 && frequency < 4900;
 
+  bool get isSelectable => !is5g;
+
+  int get _bandPriority => is24g ? 2 : (isSelectable ? 1 : 0);
+
   factory NearbyWifi.fromMap(Map<dynamic, dynamic> map) => NearbyWifi(
         ssid: (map['ssid'] as String? ?? '').trim(),
         rssi: (map['rssi'] as num?)?.toInt() ?? -100,
@@ -22,27 +26,22 @@ class NearbyWifi {
       );
 }
 
-/// Strongest result per SSID; drop blanks.
+/// Prefer known 2.4 GHz, then unknown bands, then signal strength per SSID.
 List<NearbyWifi> mergeWifiScans(Iterable<NearbyWifi> raw) {
   final bySsid = <String, NearbyWifi>{};
   for (final n in raw) {
     if (n.ssid.isEmpty) continue;
     final prev = bySsid[n.ssid];
-    if (prev == null) {
-      bySsid[n.ssid] = n;
-      continue;
-    }
-    if (n.is24g && !prev.is24g) {
-      bySsid[n.ssid] = n;
-      continue;
-    }
-    if (n.is24g == prev.is24g && n.rssi > prev.rssi) {
+    if (prev == null ||
+        n._bandPriority > prev._bandPriority ||
+        (n._bandPriority == prev._bandPriority && n.rssi > prev.rssi)) {
       bySsid[n.ssid] = n;
     }
   }
   final list = bySsid.values.toList()
     ..sort((a, b) {
-      if (a.is24g != b.is24g) return a.is24g ? -1 : 1;
+      final band = b._bandPriority.compareTo(a._bandPriority);
+      if (band != 0) return band;
       return b.rssi.compareTo(a.rssi);
     });
   return list;

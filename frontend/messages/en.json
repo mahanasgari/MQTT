@@ -177,7 +177,7 @@
   },
   "addDevice": {
     "title": "Add device",
-    "subtitle": "Claim a plug with its serial + pairing token. Wi‑Fi setup is done on the phone (app or plug setup page) — customers never install MQTT.",
+    "subtitle": "Enter the plug’s serial number to get a pairing code, then claim it in the cloud and add it to a household. Set up the plug’s Wi‑Fi in the Android app.",
     "back": "← Back to devices",
     "stepSerial": "Serial",
     "stepToken": "Token",
@@ -190,9 +190,9 @@
     "namePlaceholder": "e.g. Living Room",
     "getToken": "Get pairing token",
     "token": "Pairing token",
-    "tokenHint": "Use this token with the mobile app claim flow. Token expires in 24 hours.",
+    "tokenHint": "Use this pairing code to claim the plug on this page. It expires in 24 hours.",
     "register": "Register device",
-    "linkHint": "Device registered. Link it to a household to control it from the dashboard.",
+    "linkHint": "The plug is registered in the cloud. Add it to a household to control it from the web dashboard.",
     "household": "Household",
     "selectHousehold": "Select household…",
     "createHousehold": "Create household",
@@ -201,9 +201,9 @@
     "successHint": "Your device is linked and ready to control.",
     "viewDevices": "View devices",
     "goDashboard": "Go to dashboard",
-    "wifiHint": "Wi‑Fi setup is on the phone only (desktop browsers cannot join the plug’s SoftAP).",
-    "wifiSetupTitle": "How buyers set up Wi‑Fi",
-    "wifiSetupSteps": "1) In the app Wi‑Fi wizard, enter the serial while still on internet (pairing token is fetched first). 2) Join SmartPlug-XXXX (ignore “no internet”). 3) Enter home 2.4 GHz Wi‑Fi — credentials go only to the plug. 4) Leave SoftAP, rejoin home Wi‑Fi; the app finishes cloud register. No Mosquitto on the customer router.",
+    "wifiHint": "Set up the plug’s home Wi‑Fi in the Android app. This page is for cloud pairing and household linking.",
+    "wifiSetupTitle": "Set up Wi‑Fi in the Android app",
+    "wifiSetupSteps": "Use the Android app to connect the plug to your home 2.4 GHz Wi‑Fi and finish its cloud registration. Once it is online, return here to enter its serial number, get a pairing code, claim it, and add it to a household.",
     "localTest": "Add local test device",
     "localTestHint": "No hardware: creates a virtual plug, links it, and brings it online.",
     "setupGuide": "setup guide",
@@ -212,13 +212,13 @@
     "householdRequired": "Select or create a household",
     "householdFailed": "Failed to create household",
     "linkFailed": "Failed to link device",
-    "controlModesTitle": "3 control modes",
-    "modeCloud": "Cloud MQTT (web + mobile remote)",
-    "modeCloudDesc": "Always available from any network. This website uses cloud only — no local access from desktop browsers.",
-    "modeLan": "LAN HTTP (mobile, same Wi-Fi)",
-    "modeLanDesc": "Mobile app prefers local HTTP when on the same Wi-Fi for faster response. Not available in desktop browsers.",
-    "modeSoftAP": "SoftAP HTTP (first-time Wi-Fi setup)",
-    "modeSoftAPDesc": "App fetches a pairing token while online, then phone joins SmartPlug-XXXX and sends home Wi‑Fi to the plug. One-time only. Prefer the app wizard; browser SoftAP (http://192.168.4.1) needs Samsung Internet / Safari if Chrome blocks no-internet Wi‑Fi."
+    "controlModesTitle": "How control works",
+    "modeCloud": "Cloud control (web and mobile)",
+    "modeCloudDesc": "The web dashboard controls plugs through the cloud, from any network.",
+    "modeLan": "Local control in the Android app",
+    "modeLanDesc": "When your phone is at home, the app can control the plug over your home Wi‑Fi.",
+    "modeSoftAP": "Wi‑Fi setup in the Android app",
+    "modeSoftAPDesc": "The Android app guides you through connecting the plug to your home Wi‑Fi. The web dashboard does not set up Wi‑Fi."
   },
   "guide": {
     "title": "Setup guide",
@@ -226,16 +226,16 @@
     "backDashboard": "← Dashboard",
     "manageShares": "Manage shares",
     "addDevice": "Add device",
-    "pathsTitle": "SoftAP vs LAN vs cloud",
-    "pathsIntro": "Mobile tries SoftAP → LAN → cloud automatically. This website always uses the cloud path (seller MQTT). You never install Mosquitto at home.",
+    "pathsTitle": "Mobile and web control",
+    "pathsIntro": "The Android app can set up the plug’s Wi‑Fi and control it locally at home. The web dashboard uses cloud control, so you can manage your plug from anywhere with internet access.",
     "pathsColPath": "Path",
     "pathsColWhen": "When it works",
     "pathsColWeb": "Web",
     "pathsColMobile": "Mobile app",
-    "pathSoftapName": "SoftAP",
-    "pathSoftapWhen": "Phone joined to SmartPlug-XXXX (first Wi‑Fi setup or no home router)",
-    "pathLanName": "LAN HTTP",
-    "pathLanWhen": "Phone on the same 2.4 GHz Wi‑Fi as the plug — works even if home internet is down",
+    "pathSoftapName": "Plug Wi‑Fi setup",
+    "pathSoftapWhen": "During one-time setup in the Android app",
+    "pathLanName": "Home Wi‑Fi",
+    "pathLanWhen": "Your phone and plug are connected to the same home Wi‑Fi",
     "pathCloudName": "Cloud",
     "pathCloudWhen": "Internet available (control from anywhere)",
     "pathYes": "Yes",
@@ -258,21 +258,19 @@
         ]
       },
       "addDevice": {
-        "title": "3. Add a device (customers: plug + app only)",
+        "title": "3. Add a device",
         "steps": [
-          "Never install Mosquitto / MQTT on the home modem — cloud MQTT runs only on the seller server.",
-          "On the phone app: enter serial while online (token first) → join SoftAP → send home Wi‑Fi → leave SoftAP → wait for cloud register → link household.",
-          "On web (this site): claim with serial + pairing token and link to a household. SoftAP Wi‑Fi setup cannot be done from a desktop browser.",
-          "After setup: same-home control uses LAN HTTP; remote control uses our cloud MQTT."
+          "Use the Android app to connect the plug to your home 2.4 GHz Wi‑Fi and finish cloud registration.",
+          "On this website, enter the plug’s serial number to get a pairing code, then claim the plug.",
+          "Add the claimed plug to a household to see and control it from your dashboard. No MQTT software is needed at home."
         ]
       },
       "control": {
         "title": "4. Control power",
         "steps": [
-          "See the comparison table above: SoftAP = on plug Wi‑Fi; LAN = same home Wi‑Fi; cloud = internet.",
-          "Web dashboard toggle always uses cloud MQTT (desktop browsers cannot reach LAN/SoftAP).",
-          "Mobile tries SoftAP, then LAN HTTP, then cloud — fastest local path wins.",
-          "Green online badge means the device is reachable; offline means it lost connection."
+          "The web dashboard controls your plug through the cloud and works wherever you have internet access.",
+          "The Android app can also control the plug locally over your home Wi‑Fi.",
+          "An online status means the plug is connected to the cloud. If it stays offline, check its Wi‑Fi setup in the Android app."
         ]
       },
       "share": {
@@ -286,10 +284,9 @@
       "troubleshoot": {
         "title": "6. Troubleshooting",
         "steps": [
-          "Device stays offline: use 2.4 GHz Wi‑Fi (not 5 GHz), check password, confirm serial, and that the seller MQTT server is up.",
-          "Cannot register: pairing token may be expired (24 h) — generate a new one from Add Device.",
-          "No control permission: ask the device owner for control or admin access.",
-          "Phone browser cannot open SoftAP page: use Samsung Internet / Safari (Chrome often fails on no-internet Wi‑Fi)."
+          "Plug stays offline: check that it is connected to your home 2.4 GHz Wi‑Fi and that your internet connection is working.",
+          "Pairing fails: check the serial number and make sure the pairing code has not expired (24 hours). You can get a new code from Add device.",
+          "No control access: ask the device owner to grant you control or admin permission."
         ]
       }
     }
@@ -309,11 +306,11 @@
       },
       "addDevice": {
         "title": "Add a device",
-        "body": "Use Devices → Add Device for claim-code setup, or the mobile app for Wi-Fi AP provisioning."
+        "body": "Set up the plug’s Wi‑Fi and cloud connection in the Android app. Then use Devices → Add device to get a pairing code, claim the plug, and add it to a household."
       },
       "control": {
         "title": "Control power",
-        "body": "Web uses cloud only. Mobile tries SoftAP → LAN → cloud on the same Wi‑Fi. Open the full guide for the comparison table."
+        "body": "The web dashboard controls plugs through the cloud. The Android app can also control them locally over your home Wi‑Fi. See the full guide for details."
       },
       "share": {
         "title": "Share access",

@@ -78,27 +78,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get powerState => 'Power';
 
   @override
-  String get provisionTitle => 'Add Device';
+  String get provisionTitle => 'Add a plug';
 
   @override
-  String get provisionHowTitle => 'How do you want to add your plug?';
+  String get provisionHowTitle => 'Let’s connect your SmartPlug';
 
   @override
   String get provisionHowSubtitle =>
-      'We use your home Wi‑Fi and the cloud (MQTT). SoftAP is only a short step to hand Wi‑Fi to the plug — control is internet/cloud after that.';
+      'Choose a setup method. You’ll connect the plug to your home’s 2.4 GHz Wi‑Fi, then control it from the app.';
 
   @override
-  String get provisionWifi => 'Wi‑Fi + cloud setup';
+  String get provisionWifi => 'Set up with home Wi‑Fi';
 
   @override
   String get provisionWifiSub =>
-      'Recommended — send home 2.4 GHz Wi‑Fi to the plug, then control it online';
+      'Recommended · Send your Wi‑Fi details to the plug and bring it online';
 
   @override
   String get provisionClaim => 'I have a pairing code';
 
   @override
-  String get provisionClaimSub => 'Enter the serial and code from the label';
+  String get provisionClaimSub =>
+      'Have a pairing code? Enter the serial number and code from your plug’s label';
 
   @override
   String get claimLinkCopied => 'Pairing link copied';
@@ -282,28 +283,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get getStarted => 'Get started';
 
   @override
-  String get onboardWelcomeTitle => 'Your plug + this app';
+  String get onboardWelcomeTitle => 'A smarter home starts here';
 
   @override
   String get onboardWelcomeBody =>
-      'You only need the SmartPlug and this app. No extra apps or modem software — control runs through our servers when you have internet.';
+      'Set up your SmartPlug with this app and your home Wi‑Fi. No extra hub or modem software needed.';
 
   @override
-  String get onboardModesTitle => 'How control works';
+  String get onboardModesTitle => 'Control from home or away';
 
   @override
   String get onboardModesBody =>
-      '1) Plug hotspot (SmartPlug-XXXX): for setup or direct ON/OFF.\n2) Home Wi‑Fi: same network as the plug — fast local control.\n3) Internet: control from anywhere.\nShare plugs with family by phone number when you are online.';
+      'At home, the app can reach your plug over your Wi‑Fi. Away from home, use the internet to control it from anywhere. During setup, briefly connect to the plug’s SmartPlug-XXXX network to share your Wi‑Fi details.\nInvite family by phone number to view or control your plug.';
 
   @override
-  String get onboardReadyTitle => 'You’re ready';
+  String get onboardReadyTitle => 'Ready when you are';
 
   @override
   String get onboardReadyBody =>
-      'Add the plug with Wi‑Fi setup, then tap ON/OFF. The app picks the best path automatically.';
+      'Connect your plug to 2.4 GHz home Wi‑Fi, give it a name, and you’re ready to control it in the app.';
 
   @override
-  String get onboardSetupWifiNow => 'Set up Wi‑Fi now';
+  String get onboardSetupWifiNow => 'Set up my plug';
 
   @override
   String get shareAccess => 'Share Access';
@@ -465,7 +466,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apStepSerial => 'Serial';
 
   @override
-  String get apStepConnect => 'Connect';
+  String get apStepConnect => 'Connect & finish';
 
   @override
   String get apStepWifi => 'Wi‑Fi';
@@ -484,7 +485,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noPlugHotspotFound =>
-      'No SmartPlug hotspot found. Power the plug in setup mode, then scan again.';
+      'Nearby Wi-Fi networks are visible, but the plug’s network is missing.';
 
   @override
   String plugHotspotSelected(String ssid) {
@@ -504,7 +505,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get softApErrorPermission =>
-      'Allow location / nearby Wi‑Fi permission, then try again.';
+      'Allow this app to access Location or nearby Wi-Fi in Settings, then scan again.';
 
   @override
   String get softApErrorUnavailable =>
@@ -556,7 +557,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wifiPermissionDenied =>
-      'Allow location / nearby Wi‑Fi so the app can list networks. You can still type a name.';
+      'Allow Location or nearby Wi‑Fi access to see available networks, or enter your network name manually.';
+
+  @override
+  String get openLocationSettings => 'Open location settings';
+
+  @override
+  String get openWifiSettings => 'Open Wi‑Fi settings';
 
   @override
   String get apPrepareTitle => 'Prepare your device';
@@ -1011,4 +1018,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get householdRoleMember => 'Member';
+
+  @override
+  String get apLocationOff =>
+      'Turn on Location on your phone, then scan again.';
+
+  @override
+  String get apWifiOff => 'Turn on Wi-Fi on your phone, then scan again.';
+
+  @override
+  String get apWrongPlug =>
+      'Your phone is connected to a different plug. Join the network shown here and check again.';
+
+  @override
+  String apManualJoinHelp(String ssid) {
+    return 'In your phone’s Wi-Fi settings, join $ssid. If your phone says there’s no internet, stay connected. Then return here.';
+  }
+
+  @override
+  String get apPlugChecklist =>
+      '1. Unplug the plug for 5 seconds.\n2. Plug it back in and wait 15 seconds.\n3. Look for SmartPlug-XXXX in your phone’s Wi-Fi list or scan again.';
+
+  @override
+  String get apOpenAppSettings => 'Open app permissions';
+
+  @override
+  String get apChooseHousehold => 'Where should this plug appear?';
+
+  @override
+  String get apPreparingAccount =>
+      'We’re getting your account ready to add this plug. Keep your phone online.';
+
+  @override
+  String get apRestoringInternet => 'Reconnecting your phone';
+
+  @override
+  String get apReturnOnline =>
+      'Switch back to your home Wi-Fi or mobile data so we can check the plug.';
+
+  @override
+  String get apOpenNetwork => 'This network has no password.';
+
+  @override
+  String get apUnknownBand => 'Check that this network supports 2.4 GHz.';
+
+  @override
+  String get apStopWaiting => 'Stop waiting';
+
+  @override
+  String get apRetryConfirmation => 'Check plug again';
+
+  @override
+  String get apRetryConfirmationHint =>
+      'The plug received your Wi-Fi details. You can check again when the phone is online.';
+
+  @override
+  String get apWaitingStopped => 'Plug check paused';
+
+  @override
+  String get apWaitUpTo90Seconds =>
+      'The plug is joining your Wi-Fi. This can take up to 90 seconds. You can stop and check again.';
 }

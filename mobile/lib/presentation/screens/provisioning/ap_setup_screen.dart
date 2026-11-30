@@ -8,8 +8,10 @@ import '../../../core/network/soft_ap_ssid.dart';
 import '../../../core/network/soft_ap_wifi.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/device_models.dart';
+import '../../../data/models/household_models.dart';
 import '../../../data/models/provisioning_models.dart';
 import '../../providers/device_list_provider.dart';
+import '../../providers/household_provider.dart';
 import '../../providers/provisioning_provider.dart';
 import '../../utils/provision_error.dart';
 import '../../widgets/step_indicator.dart';
@@ -19,7 +21,7 @@ List<String> _stepLabels(AppLocalizations l10n) => [
       l10n.apStepSerial,
       l10n.apStepWifi,
       l10n.apStepPassword,
-      l10n.apStepWait,
+      l10n.apStepConnect,
     ];
 
 class ApSetupScreen extends ConsumerStatefulWidget {
@@ -38,7 +40,8 @@ class ApSetupScreen extends ConsumerStatefulWidget {
   ConsumerState<ApSetupScreen> createState() => _ApSetupScreenState();
 }
 
-class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
+class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
+    with WidgetsBindingObserver {
   ApSetupStep _step = ApSetupStep.instructions;
   final _ssidController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -59,10 +62,21 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
   List<NearbyWifi> _wifiNetworks = const [];
   List<NearbyWifi> _plugHotspots = const [];
   bool _leaving = false;
+  bool? _canJoinInApp;
+  bool _checkingSettingsReturn = false;
+  bool _manualJoin = false;
+  bool _wifiSent = false;
+  bool _openNetwork = false;
+  String? _passwordSsid;
+  SoftApWifiErrorCode? _scanIssue;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SoftApWifi.supportsInAppJoin().then((supported) {
+      if (mounted) setState(() => _canJoinInApp = supported);
+    });
     final serial = widget.initialSerial?.trim();
     if (serial != null && serial.isNotEmpty) {
       _serialController.text = serial.toUpperCase();
@@ -99,7 +113,20 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _checkingSettingsReturn) {
+      _checkingSettingsReturn = false;
+      if (_step == ApSetupStep.enterSerialOnline) {
+        _readPlugSerial();
+      } else if (_step == ApSetupStep.connectToAp) {
+        _connectThenSend(allowInAppJoin: false);
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // Fire-and-forget; never block dispose. Native side is now safe (no Wi‑Fi tear-down).
     SoftApWifi.disconnect();
     _ssidController.dispose();
@@ -113,8 +140,8 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     if (_selectedSoftApSsid != null && _selectedSoftApSsid!.isNotEmpty) {
       return _selectedSoftApSsid!;
     }
-    final serial = ref.read(provisioningProvider).pendingSerial ??
-        _serialController.text;
+    final serial =
+        ref.read(provisioningProvider).pendingSerial ?? _serialController.text;
     return SoftApWifi.ssidFromSerial(serial);
   }
 
@@ -137,8 +164,10 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         return 2;
       case ApSetupStep.enterWifiCreds:
         return 3;
+      case ApSetupStep.preparingOnline:
       case ApSetupStep.connectToAp:
       case ApSetupStep.sendingCreds:
+      case ApSetupStep.restoringInternet:
       case ApSetupStep.waitingForDevice:
       case ApSetupStep.success:
       case ApSetupStep.failed:
@@ -149,6 +178,14 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
   String _mapSoftApError(Object e, AppLocalizations l10n) {
     if (e is SoftApWifiException) {
       switch (e.code) {
+        case SoftApWifiErrorCode.locationOff:
+          return l10n.apLocationOff;
+        case SoftApWifiErrorCode.wifiOff:
+          return l10n.apWifiOff;
+        case SoftApWifiErrorCode.empty:
+          return l10n.noWifiFound;
+        case SoftApWifiErrorCode.noPlug:
+          return l10n.noPlugHotspotFound;
         case SoftApWifiErrorCode.permission:
           return l10n.softApErrorPermission;
         case SoftApWifiErrorCode.unavailable:
@@ -182,9 +219,11 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         if (_apReady && _ssidController.text.trim().isNotEmpty) {
           _sendWifiCreds();
         } else {
-          _connectThenSend();
+          _startJoining();
         }
+      case ApSetupStep.preparingOnline:
       case ApSetupStep.sendingCreds:
+      case ApSetupStep.restoringInternet:
       case ApSetupStep.waitingForDevice:
       case ApSetupStep.success:
       case ApSetupStep.failed:
@@ -208,14 +247,13 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         return ApSetupStep.pickWifi;
       case ApSetupStep.connectToAp:
         return ApSetupStep.enterWifiCreds;
+      case ApSetupStep.preparingOnline:
+        return ApSetupStep.enterSerialOnline;
       case ApSetupStep.sendingCreds:
-        // Token prep reuses sendingCreds UI — Back must return to serial, not SoftAP.
-        if (_isPreparingPairingToken) {
-          return ApSetupStep.enterSerialOnline;
-        }
-        return ApSetupStep.connectToAp;
+      case ApSetupStep.restoringInternet:
+        return null;
       case ApSetupStep.waitingForDevice:
-        return ApSetupStep.enterWifiCreds;
+        return ApSetupStep.failed;
       case ApSetupStep.success:
         return null;
       case ApSetupStep.failed:
@@ -231,10 +269,16 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
   }
 
   void _handleBack() {
-    if (_leaving) return;
-    if (_step == ApSetupStep.waitingForDevice ||
-        _step == ApSetupStep.sendingCreds) {
+    if (_leaving || _busy) return;
+    _checkingSettingsReturn = false;
+    if (_step == ApSetupStep.waitingForDevice) {
       ref.read(provisioningProvider.notifier).cancelCloudWait();
+      setState(() => _step = ApSetupStep.failed);
+      return;
+    }
+    if (_step == ApSetupStep.failed && _wifiSent) {
+      _leaveWizard();
+      return;
     }
     final prev = _previousStep();
     if (prev != null) {
@@ -255,11 +299,18 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     _leaveWizard();
   }
 
+  bool get _busy =>
+      _readingPlugSerial ||
+      _connectingAp ||
+      _step == ApSetupStep.preparingOnline ||
+      _step == ApSetupStep.sendingCreds ||
+      _step == ApSetupStep.restoringInternet;
+
   void _leaveWizard() {
     if (_leaving) return;
     _leaving = true;
     _connectingAp = false;
-    SoftApWifi.disconnect();
+    SoftApWifi.restoreInternet(preferredSsid: _homeSsid);
     final notifier = ref.read(provisioningProvider.notifier);
     notifier.cancelCloudWait();
     notifier.reset();
@@ -276,7 +327,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     ref.read(deviceListProvider.notifier).refresh();
     setState(() => _step = ApSetupStep.success);
     await Future.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
+    if (!mounted || _leaving || _step != ApSetupStep.success) return;
     if (device.householdId != null && device.householdId!.isNotEmpty) {
       context.go('/');
     } else {
@@ -317,9 +368,10 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
 
   Future<void> _prepareOnline() async {
     final serial = _serialController.text.trim().toUpperCase();
-    if (!_serialValid) return;
+    if (!_serialValid || _busy) return;
+    _checkingSettingsReturn = false;
 
-    setState(() => _step = ApSetupStep.sendingCreds);
+    setState(() => _step = ApSetupStep.preparingOnline);
     await SoftApWifi.restoreInternet(preferredSsid: _homeSsid);
     await _captureHomeSsid();
     if (!mounted) return;
@@ -343,9 +395,49 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
       return;
     }
 
+    List<Household>? households;
+    try {
+      final available = await ref.read(householdListProvider.future);
+      households = available.where((row) => row.role == 'admin').toList();
+    } catch (_) {
+      if (mounted) ref.invalidate(householdListProvider);
+    }
+    if (!mounted || _leaving) return;
+    if (households == null) {
+      ref.read(provisioningProvider.notifier).setNetworkError();
+      setState(() => _step = ApSetupStep.failed);
+      return;
+    }
+    final eligibleHouseholds = households;
+    String? householdId;
+    if (eligibleHouseholds.length == 1) {
+      householdId = eligibleHouseholds.single.id;
+    } else if (eligibleHouseholds.length > 1) {
+      final l10n = AppLocalizations.of(context)!;
+      householdId = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text(l10n.apChooseHousehold),
+          children: [
+            for (final household in eligibleHouseholds)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, household.id),
+                child: Text(household.name),
+              ),
+          ],
+        ),
+      );
+      if (!mounted || _leaving) return;
+      if (householdId == null) {
+        setState(() => _step = ApSetupStep.enterSerialOnline);
+        return;
+      }
+    }
+
     final ok = await ref.read(provisioningProvider.notifier).prepareApOnline(
           serial: serial,
           name: name.isNotEmpty ? name : null,
+          householdId: householdId,
         );
 
     if (!mounted) return;
@@ -363,11 +455,19 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         _homeSsid!.isNotEmpty) {
       _ssidController.text = _homeSsid!;
     }
+    final ssid = _ssidController.text.trim();
+    if (_passwordSsid != ssid) {
+      _passwordController.clear();
+      _openNetwork = false;
+    }
+    _passwordSsid = ssid;
     setState(() => _step = ApSetupStep.enterWifiCreds);
   }
 
   void _goToConnectStep() {
     _apReady = false;
+    _manualJoin = false;
+    _wifiSent = false;
     _connectError = null;
     setState(() => _step = ApSetupStep.connectToAp);
   }
@@ -378,11 +478,10 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
   }
 
   bool get _isPreparingPairingToken =>
-      !widget.wifiOnly &&
-      _step == ApSetupStep.sendingCreds &&
-      ref.read(provisioningProvider).pendingPairingToken == null;
+      !widget.wifiOnly && _step == ApSetupStep.preparingOnline;
 
   void _editWifiPassword() {
+    _wifiSent = false;
     ref.read(provisioningProvider.notifier).cancelCloudWait();
     ref.read(provisioningProvider.notifier).clearError();
     SoftApWifi.disconnect();
@@ -405,21 +504,22 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     setState(() {
       _scanningWifi = true;
       _scanError = null;
+      _scanIssue = null;
     });
     try {
       await _captureHomeSsid();
       final list = await SoftApWifi.scanNetworks();
       if (!mounted) return;
       setState(() {
-        _wifiNetworks = list
-            .where((n) => !n.ssid.startsWith(softApSsidPrefix))
-            .toList();
+        _wifiNetworks =
+            list.where((n) => !n.ssid.startsWith(softApSsidPrefix)).toList();
         _scanningWifi = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _scanningWifi = false;
+        _scanIssue = e is SoftApWifiException ? e.code : null;
         _scanError = _mapSoftApError(e, l10n);
       });
     }
@@ -431,135 +531,168 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     setState(() {
       _scanningPlugs = true;
       _scanError = null;
+      _scanIssue = null;
       _plugHotspots = const [];
     });
     try {
+      await _captureHomeSsid();
       final plugs = await SoftApWifi.scanPlugHotspots();
       if (!mounted) return;
       setState(() {
         _plugHotspots = plugs;
         _scanningPlugs = false;
-        if (plugs.isEmpty) {
-          _scanError = l10n.noPlugHotspotFound;
-        }
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _scanningPlugs = false;
+        _scanIssue = e is SoftApWifiException ? e.code : null;
         _scanError = _mapSoftApError(e, l10n);
       });
+    }
+  }
+
+  Future<void> _openJoinSettings() async {
+    final l10n = AppLocalizations.of(context)!;
+    await _captureHomeSsid();
+    if (!mounted || _leaving) return;
+    setState(() {
+      _manualJoin = true;
+      _scanError = null;
+      _connectError = null;
+    });
+    _checkingSettingsReturn = true;
+    try {
+      await SoftApWifi.openWifiSettings();
+    } catch (error) {
+      _checkingSettingsReturn = false;
+      if (!mounted) return;
+      setState(() => _connectError = _mapSoftApError(error, l10n));
     }
   }
 
   Future<void> _selectPlugHotspot(NearbyWifi network) async {
-    final l10n = AppLocalizations.of(context)!;
-    final tail = softApTailFromSsid(network.ssid);
     setState(() {
       _selectedSoftApSsid = network.ssid;
-      _expectedSoftApTail = tail;
+      _expectedSoftApTail = softApTailFromSsid(network.ssid);
+      _scanError = null;
+      _scanIssue = null;
+    });
+    if (_canJoinInApp == true) {
+      await _readPlugSerial(joinSsid: network.ssid);
+    } else {
+      await _openJoinSettings();
+    }
+  }
+
+  Future<void> _readPlugSerial({String? joinSsid}) async {
+    if (_readingPlugSerial || _step != ApSetupStep.enterSerialOnline) return;
+    final l10n = AppLocalizations.of(context)!;
+    setState(() {
       _readingPlugSerial = true;
       _scanError = null;
     });
-
     try {
-      var info = await SoftApWifi.tryGetInfo();
-      if (info == null || info.serial.trim().isEmpty) {
-        await SoftApWifi.connect(network.ssid);
-        for (var i = 0; i < 15; i++) {
-          info = await SoftApWifi.tryGetInfo();
-          if (info != null && info.serial.trim().isNotEmpty) break;
-          await Future<void>.delayed(const Duration(milliseconds: 400));
-        }
-      }
+      if (joinSsid != null) await SoftApWifi.connect(joinSsid);
+      final serial = await _pollPlugSerial();
       if (!mounted) return;
-      if (info != null && info.serial.trim().isNotEmpty) {
-        _serialController.text = info.serial.trim().toUpperCase();
-        final infoTail = softApTailFromSsid(
-          softApSsidFromSerial(_serialController.text),
-        );
-        _expectedSoftApTail = infoTail ?? tail;
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _scanError = _mapSoftApError(e, l10n);
-      });
-    } finally {
-      await SoftApWifi.disconnect();
-      if (mounted) {
-        setState(() => _readingPlugSerial = false);
+      final tail = _expectedSoftApTail;
+      if (serial == null) {
+        setState(() => _scanError = l10n.softApErrorNotReachable);
+      } else if (tail != null && !serialMatchesSoftApTail(serial, tail)) {
+        setState(() => _scanError = l10n.apWrongPlug);
       } else {
-        _readingPlugSerial = false;
+        setState(() {
+          _serialController.text = serial;
+          _selectedSoftApSsid ??= SoftApWifi.ssidFromSerial(serial);
+          _expectedSoftApTail ??= softApTailFromSsid(_selectedSoftApSsid!);
+          _manualJoin = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _scanError = _mapSoftApError(error, l10n));
+    } finally {
+      if (joinSsid != null) await SoftApWifi.disconnect();
+      if (mounted) setState(() => _readingPlugSerial = false);
+    }
+  }
+
+  Future<String?> _pollPlugSerial() async {
+    for (var attempt = 0; attempt < 7; attempt++) {
+      if (!mounted || _leaving) return null;
+      final info = await SoftApWifi.tryGetInfo(
+        timeout: const Duration(milliseconds: 800),
+      );
+      final serial = info?.serial.trim().toUpperCase();
+      if (serial != null && serial.isNotEmpty) return serial;
+      if (attempt < 6) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
       }
     }
+    return null;
   }
 
   void _selectWifi(NearbyWifi network) {
     if (network.is5g) return;
+    if (_passwordSsid != network.ssid || !network.secure) {
+      _passwordController.clear();
+    }
+    _passwordSsid = network.ssid;
+    _openNetwork = !network.secure;
     _ssidController.text = network.ssid;
-    _passwordController.clear();
     _showOtherSsid = false;
     _goToWifiForm();
   }
 
-  Future<bool> _ensureOnPlugAp(AppLocalizations l10n) async {
-    if (_leaving) return false;
-    if (await SoftApWifi.isDeviceReachable()) {
-      _apReady = true;
-      return true;
+  void _startJoining() {
+    if (_canJoinInApp == true && !_manualJoin) {
+      _connectThenSend(allowInAppJoin: true);
+    } else {
+      _openJoinSettings();
     }
-    if (_connectingAp || _leaving) return false;
-    if (!mounted) return false;
+  }
+
+  Future<bool> _ensureOnPlugAp(
+    AppLocalizations l10n, {
+    required bool allowInAppJoin,
+  }) async {
+    if (_leaving || _connectingAp) return false;
     setState(() {
       _connectingAp = true;
       _connectError = null;
     });
     try {
-      await SoftApWifi.connect(_plugSsid);
-      if (_leaving || !mounted) return false;
-      for (var i = 0; i < 20; i++) {
-        if (_leaving || !mounted) return false;
-        if (await SoftApWifi.isDeviceReachable()) {
-          _apReady = true;
-          return true;
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+      final expected = ref.read(provisioningProvider).pendingSerial ??
+          _serialController.text.trim().toUpperCase();
+      var actual = (await SoftApWifi.tryGetInfo())?.serial.trim().toUpperCase();
+      if (actual != expected && allowInAppJoin) {
+        await SoftApWifi.connect(_plugSsid);
+        actual = await _pollPlugSerial();
+      } else if (actual == null || actual.isEmpty) {
+        actual = await _pollPlugSerial();
       }
-      throw SoftApWifiException(
-        l10n.softApErrorNotReachable,
-        code: SoftApWifiErrorCode.notReachable,
-      );
-    } catch (e) {
       if (_leaving || !mounted) return false;
+      _apReady = actual == expected && expected.isNotEmpty;
+      if (!_apReady) {
+        _connectError = actual == null || actual.isEmpty
+            ? l10n.softApErrorNotReachable
+            : l10n.apWrongPlug;
+      }
+      return _apReady;
+    } catch (error) {
+      if (!mounted || _leaving) return false;
       _apReady = false;
-      _connectError = _mapSoftApError(e, l10n);
+      _connectError = _mapSoftApError(error, l10n);
       return false;
     } finally {
-      _connectingAp = false;
-      if (mounted && !_leaving) {
-        setState(() {});
-      }
+      if (mounted) setState(() => _connectingAp = false);
     }
   }
 
-  Future<void> _connectThenSend() async {
+  Future<void> _connectThenSend({required bool allowInAppJoin}) async {
     final l10n = AppLocalizations.of(context)!;
-    setState(() {
-      _connectError = null;
-      _step = ApSetupStep.connectToAp;
-    });
-    final ok = await _ensureOnPlugAp(l10n);
-    if (!mounted) return;
-    if (ok) {
-      if (_ssidController.text.trim().isNotEmpty) {
-        await _sendWifiCreds();
-      } else {
-        await _enterPickWifi();
-      }
-    } else {
-      setState(() => _step = ApSetupStep.connectToAp);
-    }
+    final ok = await _ensureOnPlugAp(l10n, allowInAppJoin: allowInAppJoin);
+    if (mounted && !_leaving && ok) await _sendWifiCreds();
   }
 
   /// SoftAP has no internet — pairing token must already exist from the online step.
@@ -584,38 +717,43 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
 
     if (!await _ensurePairingTokenOrRestart() || !mounted || _leaving) return;
 
+    if (_step != ApSetupStep.connectToAp || !_apReady) return;
     setState(() => _step = ApSetupStep.sendingCreds);
 
-    if (!await SoftApWifi.isDeviceReachable()) {
-      final joined = await _ensureOnPlugAp(l10n);
-      if (!mounted) return;
-      if (!joined) {
-        setState(() => _step = ApSetupStep.connectToAp);
-        return;
-      }
+    // Recheck immediately before the write, including after a manual Settings join.
+    final expected = ref.read(provisioningProvider).pendingSerial;
+    final actual = (await SoftApWifi.tryGetInfo())?.serial.trim().toUpperCase();
+    if (!mounted || _leaving) return;
+    if (expected == null || actual != expected) {
+      setState(() {
+        _apReady = false;
+        _connectError = actual == null || actual.isEmpty
+            ? l10n.softApErrorNotReachable
+            : l10n.apWrongPlug;
+        _step = ApSetupStep.connectToAp;
+      });
+      return;
     }
+    final sent = await ref.read(provisioningProvider.notifier).sendApWifiCreds(
+          ssid: ssid,
+          password: _openNetwork ? '' : _passwordController.text,
+        );
+    if (!mounted || _leaving) return;
+    _wifiSent = sent;
+    await _restoreAndFinish();
+  }
 
-    var sent = false;
-    try {
-      sent = await ref.read(provisioningProvider.notifier).sendApWifiCreds(
-            ssid: ssid,
-            password: _passwordController.text,
-          );
-    } finally {
-      // Critical: leave SoftAP and wait for home Wi‑Fi/internet before cloud API.
-      await SoftApWifi.restoreInternet(
-        preferredSsid: _homeSsid ?? ssid,
-        timeout: const Duration(seconds: 35),
-      );
-    }
-
-    if (!mounted) return;
-
-    if (!sent) {
+  Future<void> _restoreAndFinish() async {
+    setState(() => _step = ApSetupStep.restoringInternet);
+    await SoftApWifi.restoreInternet(
+      preferredSsid: _homeSsid ?? _ssidController.text.trim(),
+      timeout: const Duration(seconds: 35),
+    );
+    if (!mounted || _leaving) return;
+    if (!_wifiSent) {
       setState(() => _step = ApSetupStep.failed);
       return;
     }
-
     final internetAvailable = await SoftApWifi.hasInternet();
     if (!mounted || _leaving) return;
     if (!internetAvailable) {
@@ -623,22 +761,21 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
       setState(() => _step = ApSetupStep.failed);
       return;
     }
-
-    // H1-03: wait until the plug is online (new setup + Change Wi‑Fi).
     setState(() => _step = ApSetupStep.waitingForDevice);
 
     final Device? device;
     if (widget.wifiOnly) {
-      device = await ref.read(provisioningProvider.notifier).waitUntilDeviceOnline(
-            serial: widget.initialSerial ??
-                ref.read(provisioningProvider).pendingSerial,
-          );
+      device =
+          await ref.read(provisioningProvider.notifier).waitUntilDeviceOnline(
+                serial: widget.initialSerial ??
+                    ref.read(provisioningProvider).pendingSerial,
+              );
     } else {
       device =
           await ref.read(provisioningProvider.notifier).finishApCloudRegister();
     }
 
-    if (!mounted) return;
+    if (!mounted || _leaving || _step != ApSetupStep.waitingForDevice) return;
 
     if (device != null) {
       if (widget.wifiOnly) {
@@ -675,7 +812,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
           ),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
-            onPressed: _handleBack,
+            onPressed: _busy ? null : _handleBack,
           ),
         ),
         body: Padding(
@@ -689,7 +826,21 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
                 labels: _stepLabels(l10n),
               ),
               const SizedBox(height: 32),
-              Expanded(child: _buildStepContent(l10n)),
+              Expanded(
+                child: _step == ApSetupStep.pickWifi
+                    ? _buildStepContent(l10n)
+                    : LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight),
+                            child:
+                                IntrinsicHeight(child: _buildStepContent(l10n)),
+                          ),
+                        ),
+                      ),
+              ),
             ],
           ),
         ),
@@ -709,8 +860,12 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         return _buildPickWifi(l10n);
       case ApSetupStep.enterWifiCreds:
         return _buildWifiCredsForm(l10n);
+      case ApSetupStep.preparingOnline:
+        return _buildProgress(l10n.preparingToken, l10n.apPreparingAccount);
       case ApSetupStep.sendingCreds:
-        return _buildSendingCreds(l10n);
+        return _buildProgress(l10n.configuringDevice, l10n.sendingCreds);
+      case ApSetupStep.restoringInternet:
+        return _buildProgress(l10n.apRestoringInternet, l10n.apReturnOnline);
       case ApSetupStep.waitingForDevice:
         return _buildWaiting(l10n);
       case ApSetupStep.success:
@@ -758,11 +913,48 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     );
   }
 
+  Future<void> _openRecoverySetting(Future<void> Function() open) async {
+    try {
+      await open();
+    } catch (e) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_mapSoftApError(e, l10n))),
+      );
+    }
+  }
+
+  Widget _scanRecovery(AppLocalizations l10n) => Wrap(
+        spacing: 8,
+        children: [
+          if (_scanIssue == SoftApWifiErrorCode.locationOff)
+            TextButton(
+              onPressed: () =>
+                  _openRecoverySetting(SoftApWifi.openLocationSettings),
+              child: Text(l10n.openLocationSettings),
+            ),
+          if (_scanIssue == SoftApWifiErrorCode.permission)
+            TextButton(
+              onPressed: () => _openRecoverySetting(SoftApWifi.openAppSettings),
+              child: Text(l10n.apOpenAppSettings),
+            ),
+          if (_scanIssue == SoftApWifiErrorCode.wifiOff ||
+              _scanIssue == SoftApWifiErrorCode.empty)
+            TextButton(
+              onPressed: () =>
+                  _openRecoverySetting(SoftApWifi.openWifiSettings),
+              child: Text(l10n.openWifiSettings),
+            ),
+        ],
+      );
+
   Widget _buildSerialOnline(AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.cloud_done_outlined, size: 40, color: AppTheme.primary),
+        const Icon(Icons.cloud_done_outlined,
+            size: 40, color: AppTheme.primary),
         const SizedBox(height: 16),
         Text(
           widget.wifiOnly ? l10n.changeWifi : l10n.apSerialOnlineTitle,
@@ -778,9 +970,8 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         ),
         const SizedBox(height: 16),
         OutlinedButton.icon(
-          onPressed: _scanningPlugs || _readingPlugSerial
-              ? null
-              : _scanPlugHotspots,
+          onPressed:
+              _scanningPlugs || _readingPlugSerial ? null : _scanPlugHotspots,
           icon: const Icon(Icons.wifi_tethering, size: 18),
           label: Text(l10n.findPlugHotspot),
         ),
@@ -815,31 +1006,47 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
             _scanError!,
             style: const TextStyle(fontSize: 13, color: AppTheme.error),
           ),
+          _scanRecovery(l10n),
+        ],
+        if (_scanIssue == SoftApWifiErrorCode.empty ||
+            _scanIssue == SoftApWifiErrorCode.noPlug)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(l10n.apPlugChecklist),
+            ),
+          ),
+        if (!_readingPlugSerial) ...[
+          if (_manualJoin)
+            Text(
+                l10n.apManualJoinHelp(_selectedSoftApSsid ?? 'SmartPlug-XXXX')),
+          if (_connectError != null) Text(_connectError!),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: _openJoinSettings,
+                child: Text(l10n.openWifiSettings),
+              ),
+              if (_manualJoin)
+                FilledButton(
+                  onPressed: _readPlugSerial,
+                  child: Text(l10n.apCheckConnection),
+                ),
+            ],
+          ),
         ],
         if (_plugHotspots.isNotEmpty) ...[
           const SizedBox(height: 8),
-          SizedBox(
-            height: 120,
-            child: ListView.builder(
-              itemCount: _plugHotspots.length,
-              itemBuilder: (context, i) {
-                final n = _plugHotspots[i];
-                final selected = n.ssid == _selectedSoftApSsid;
-                return ListTile(
-                  dense: true,
-                  leading: Icon(
-                    Icons.wifi_tethering,
-                    color: selected ? AppTheme.primary : Colors.grey,
-                  ),
-                  title: Text(n.ssid),
-                  selected: selected,
-                  onTap: _readingPlugSerial
-                      ? null
-                      : () => _selectPlugHotspot(n),
-                );
-              },
+          for (final network in _plugHotspots)
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.wifi_tethering),
+              title: Text(network.ssid),
+              selected: network.ssid == _selectedSoftApSsid,
+              onTap:
+                  _readingPlugSerial ? null : () => _selectPlugHotspot(network),
             ),
-          ),
         ],
         const SizedBox(height: 16),
         TextField(
@@ -848,7 +1055,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
             labelText: l10n.deviceSerial,
             hintText: _expectedSoftApTail != null
                 ? 'SP????${_expectedSoftApTail!}'
-                : 'SP0005C873',
+                : 'SP12345678',
             prefixIcon: const Icon(Icons.memory),
             errorText: _serialController.text.trim().isNotEmpty &&
                     !_serialValid &&
@@ -876,9 +1083,8 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         const Spacer(),
         _bottomNav(
           l10n: l10n,
-          continueLabel: widget.wifiOnly
-              ? l10n.continueBtn
-              : l10n.apSerialContinue,
+          continueLabel:
+              widget.wifiOnly ? l10n.continueBtn : l10n.apSerialContinue,
           onContinue: !_serialValid || _readingPlugSerial ? null : _nextStep,
         ),
       ],
@@ -901,7 +1107,9 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          l10n.apConnectBody,
+          _canJoinInApp == true && !_manualJoin
+              ? l10n.apConnectBody
+              : l10n.apManualJoinHelp(ssid),
           style: TextStyle(fontSize: 15, color: Colors.grey[700], height: 1.6),
         ),
         const SizedBox(height: 16),
@@ -957,43 +1165,23 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
             l10n: l10n,
             continueLabel: _apReady
                 ? l10n.sendToDevice
-                : l10n.apConnectInApp(ssid),
-            onContinue: _nextStep,
+                : _manualJoin
+                    ? l10n.apCheckConnection
+                    : _canJoinInApp == true
+                        ? l10n.apConnectInApp(ssid)
+                        : l10n.apOpenWifiSettings,
+            onContinue: _manualJoin && !_apReady
+                ? () => _connectThenSend(allowInAppJoin: false)
+                : _nextStep,
           ),
         if (!_connectingAp) ...[
-          const SizedBox(height: 8),
-          Center(
-            child: TextButton(
-              onPressed: () async {
-                try {
-                  await SoftApWifi.openWifiSettings();
-                } catch (e) {
-                  if (!mounted) return;
-                  setState(() => _connectError = _mapSoftApError(e, l10n));
-                }
-              },
-              child: Text(l10n.apOpenWifiSettings),
+          if (_manualJoin || _canJoinInApp == true)
+            Center(
+              child: TextButton(
+                onPressed: _openJoinSettings,
+                child: Text(l10n.apOpenWifiSettings),
+              ),
             ),
-          ),
-          Center(
-            child: TextButton(
-              onPressed: () async {
-                if (await SoftApWifi.isDeviceReachable()) {
-                  if (!mounted) return;
-                  setState(() => _apReady = true);
-                  if (_ssidController.text.trim().isNotEmpty) {
-                    await _sendWifiCreds();
-                  }
-                } else {
-                  if (!mounted) return;
-                  setState(
-                    () => _connectError = l10n.softApErrorNotReachable,
-                  );
-                }
-              },
-              child: Text(l10n.apCheckConnection),
-            ),
-          ),
           Center(
             child: TextButton(
               onPressed: _editWifiPassword,
@@ -1006,7 +1194,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
   }
 
   Widget _buildPickWifi(AppLocalizations l10n) {
-    final twoG = _wifiNetworks.where((n) => n.is24g).toList();
+    final twoG = _wifiNetworks.where((n) => n.isSelectable).toList();
     final fiveG = _wifiNetworks.where((n) => n.is5g).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1037,6 +1225,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
             _scanError!,
             style: const TextStyle(color: AppTheme.error, fontSize: 13),
           ),
+          _scanRecovery(l10n),
         ],
         const SizedBox(height: 8),
         Expanded(
@@ -1045,7 +1234,10 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: [
-                if (!_scanningWifi && twoG.isEmpty && fiveG.isEmpty)
+                if (!_scanningWifi &&
+                    _scanError == null &&
+                    twoG.isEmpty &&
+                    fiveG.isEmpty)
                   ListTile(
                     leading: const Icon(Icons.wifi_off),
                     title: Text(l10n.noWifiFound),
@@ -1059,7 +1251,9 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
                     title: Text(n.ssid),
                     subtitle: n.ssid == _homeSsid
                         ? Text(l10n.thisPhoneWifi)
-                        : null,
+                        : n.is24g
+                            ? null
+                            : Text(l10n.apUnknownBand),
                     trailing: Icon(
                       Icons.network_wifi,
                       color: n.rssi > -60
@@ -1107,9 +1301,8 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         _bottomNav(
           l10n: l10n,
           continueLabel: l10n.continueBtn,
-          onContinue: _ssidController.text.trim().isEmpty
-              ? null
-              : _goToWifiForm,
+          onContinue:
+              _ssidController.text.trim().isEmpty ? null : _goToWifiForm,
         ),
       ],
     );
@@ -1151,35 +1344,40 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        TextField(
-          controller: _passwordController,
-          obscureText: _obscurePassword,
-          decoration: InputDecoration(
-            labelText: l10n.wifiPassword,
-            prefixIcon: const Icon(Icons.lock),
-            suffixIcon: IconButton(
-              tooltip: _obscurePassword
-                  ? l10n.showWifiPassword
-                  : l10n.hideWifiPassword,
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+        if (_openNetwork)
+          Text(l10n.apOpenNetwork)
+        else
+          TextField(
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            decoration: InputDecoration(
+              labelText: l10n.wifiPassword,
+              prefixIcon: const Icon(Icons.lock),
+              suffixIcon: IconButton(
+                tooltip: _obscurePassword
+                    ? l10n.showWifiPassword
+                    : l10n.hideWifiPassword,
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
               ),
-              onPressed: () =>
-                  setState(() => _obscurePassword = !_obscurePassword),
             ),
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) {
+              if (_ssidController.text.trim().isNotEmpty) _nextStep();
+            },
           ),
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) {
-            if (_ssidController.text.trim().isNotEmpty) _nextStep();
-          },
-        ),
         const SizedBox(height: 12),
-        Text(
-          l10n.wrongWifiPasswordHint,
-          style: TextStyle(fontSize: 13, color: Colors.grey[700], height: 1.4),
-        ),
+        if (!_openNetwork)
+          Text(
+            l10n.wrongWifiPasswordHint,
+            style:
+                TextStyle(fontSize: 13, color: Colors.grey[700], height: 1.4),
+          ),
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(12),
@@ -1205,47 +1403,24 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
         _bottomNav(
           l10n: l10n,
           continueLabel: l10n.connectToSendWifi,
-          onContinue:
-              _ssidController.text.trim().isEmpty ? null : _nextStep,
+          onContinue: _ssidController.text.trim().isEmpty ? null : _nextStep,
         ),
       ],
     );
   }
 
-  Widget _buildSendingCreds(AppLocalizations l10n) {
-    final preparingToken =
-        !widget.wifiOnly &&
-            ref.watch(provisioningProvider).pendingPairingToken == null;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: 20),
-          Text(
-            preparingToken ? l10n.preparingToken : l10n.configuringDevice,
-            style: const TextStyle(fontSize: 16),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            preparingToken ? l10n.apSerialOnlineBody : l10n.sendingCreds,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: Colors.grey),
-          ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: _editWifiPassword,
-            icon: const Icon(Icons.wifi_password, size: 18),
-            label: Text(l10n.changeWifiPassword),
-          ),
-          TextButton(
-            onPressed: _handleBack,
-            child: Text(l10n.backBtn),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildProgress(String title, String detail) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 20),
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(detail, textAlign: TextAlign.center),
+          ],
+        ),
+      );
 
   Widget _buildWaiting(AppLocalizations l10n) {
     return Center(
@@ -1264,7 +1439,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            l10n.deviceWillAppear,
+            l10n.apWaitUpTo90Seconds,
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, color: Colors.grey[600]),
           ),
@@ -1276,14 +1451,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
           ),
           TextButton(
             onPressed: _handleBack,
-            child: Text(l10n.backBtn),
-          ),
-          TextButton(
-            onPressed: () {
-              ref.read(provisioningProvider.notifier).cancelCloudWait();
-              context.pushReplacement('/provision/claim');
-            },
-            child: Text(l10n.claimInstead),
+            child: Text(l10n.apStopWaiting),
           ),
         ],
       ),
@@ -1322,58 +1490,46 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
           const Icon(Icons.error_outline, size: 64, color: AppTheme.error),
           const SizedBox(height: 16),
           Text(
-            l10n.setupFailed,
+            _wifiSent && error == null
+                ? l10n.apWaitingStopped
+                : l10n.setupFailed,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
-              displayError,
+              _wifiSent && error == null
+                  ? l10n.apRetryConfirmationHint
+                  : displayError,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, color: Colors.grey[600]),
             ),
           ),
           const SizedBox(height: 24),
-          FilledButton.icon(
-            onPressed: _editWifiPassword,
-            icon: const Icon(Icons.wifi_password, size: 18),
-            label: Text(l10n.changeWifiPassword),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () async {
-              _apReady = false;
-              _connectingAp = false;
-              _connectError = null;
-              await SoftApWifi.restoreInternet(preferredSsid: _homeSsid);
-              if (!await _ensurePairingTokenOrRestart() || !mounted || _leaving) return;
-              if (!mounted) return;
-              setState(() => _step = ApSetupStep.connectToAp);
-            },
-            child: Text(l10n.apConnectInApp(_plugSsid)),
-          ),
-          TextButton(
-            onPressed: () async {
-              _apReady = false;
-              _connectingAp = false;
-              _connectError = null;
-              await SoftApWifi.restoreInternet(preferredSsid: _homeSsid);
-              if (!mounted) return;
-              // Network error: go online + re-fetch token. SoftAP retry: Wi‑Fi form.
-              final err = ref.read(provisioningProvider).error;
-              if (err == ProvisionErrorCode.network ||
-                  err == ProvisionErrorCode.missingToken ||
-                  !await SoftApWifi.hasInternet()) {
-                setState(() => _step = ApSetupStep.enterSerialOnline);
-                return;
-              }
-              if (!await _ensurePairingTokenOrRestart() || !mounted || _leaving) return;
-              if (!mounted) return;
-              setState(() => _step = ApSetupStep.enterWifiCreds);
-            },
-            child: Text(l10n.tryAgain),
-          ),
+          if (_wifiSent)
+            FilledButton(
+              onPressed: _restoreAndFinish,
+              child: Text(l10n.apRetryConfirmation),
+            ),
+          if (_wifiSent && error == ProvisionErrorCode.network)
+            TextButton(
+              onPressed: () =>
+                  _openRecoverySetting(SoftApWifi.openWifiSettings),
+              child: Text(l10n.openWifiSettings),
+            ),
+          if (ref.read(provisioningProvider).pendingPairingToken != null ||
+              widget.wifiOnly)
+            TextButton(
+              onPressed: _editWifiPassword,
+              child: Text(l10n.changeWifiPassword),
+            )
+          else
+            FilledButton(
+              onPressed: () =>
+                  setState(() => _step = ApSetupStep.enterSerialOnline),
+              child: Text(l10n.tryAgain),
+            ),
           TextButton(
             onPressed: _leaveWizard,
             child: Text(l10n.backBtn),

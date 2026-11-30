@@ -239,31 +239,31 @@ abstract class AppLocalizations {
   /// No description provided for @provisionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Add Device'**
+  /// **'Add a plug'**
   String get provisionTitle;
 
   /// No description provided for @provisionHowTitle.
   ///
   /// In en, this message translates to:
-  /// **'How do you want to add your plug?'**
+  /// **'Let’s connect your SmartPlug'**
   String get provisionHowTitle;
 
   /// No description provided for @provisionHowSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'We use your home Wi‑Fi and the cloud (MQTT). SoftAP is only a short step to hand Wi‑Fi to the plug — control is internet/cloud after that.'**
+  /// **'Choose a setup method. You’ll connect the plug to your home’s 2.4 GHz Wi‑Fi, then control it from the app.'**
   String get provisionHowSubtitle;
 
   /// No description provided for @provisionWifi.
   ///
   /// In en, this message translates to:
-  /// **'Wi‑Fi + cloud setup'**
+  /// **'Set up with home Wi‑Fi'**
   String get provisionWifi;
 
   /// No description provided for @provisionWifiSub.
   ///
   /// In en, this message translates to:
-  /// **'Recommended — send home 2.4 GHz Wi‑Fi to the plug, then control it online'**
+  /// **'Recommended · Send your Wi‑Fi details to the plug and bring it online'**
   String get provisionWifiSub;
 
   /// No description provided for @provisionClaim.
@@ -275,7 +275,7 @@ abstract class AppLocalizations {
   /// No description provided for @provisionClaimSub.
   ///
   /// In en, this message translates to:
-  /// **'Enter the serial and code from the label'**
+  /// **'Have a pairing code? Enter the serial number and code from your plug’s label'**
   String get provisionClaimSub;
 
   /// No description provided for @claimLinkCopied.
@@ -593,43 +593,43 @@ abstract class AppLocalizations {
   /// No description provided for @onboardWelcomeTitle.
   ///
   /// In en, this message translates to:
-  /// **'Your plug + this app'**
+  /// **'A smarter home starts here'**
   String get onboardWelcomeTitle;
 
   /// No description provided for @onboardWelcomeBody.
   ///
   /// In en, this message translates to:
-  /// **'You only need the SmartPlug and this app. No extra apps or modem software — control runs through our servers when you have internet.'**
+  /// **'Set up your SmartPlug with this app and your home Wi‑Fi. No extra hub or modem software needed.'**
   String get onboardWelcomeBody;
 
   /// No description provided for @onboardModesTitle.
   ///
   /// In en, this message translates to:
-  /// **'How control works'**
+  /// **'Control from home or away'**
   String get onboardModesTitle;
 
   /// No description provided for @onboardModesBody.
   ///
   /// In en, this message translates to:
-  /// **'1) Plug hotspot (SmartPlug-XXXX): for setup or direct ON/OFF.\n2) Home Wi‑Fi: same network as the plug — fast local control.\n3) Internet: control from anywhere.\nShare plugs with family by phone number when you are online.'**
+  /// **'At home, the app can reach your plug over your Wi‑Fi. Away from home, use the internet to control it from anywhere. During setup, briefly connect to the plug’s SmartPlug-XXXX network to share your Wi‑Fi details.\nInvite family by phone number to view or control your plug.'**
   String get onboardModesBody;
 
   /// No description provided for @onboardReadyTitle.
   ///
   /// In en, this message translates to:
-  /// **'You’re ready'**
+  /// **'Ready when you are'**
   String get onboardReadyTitle;
 
   /// No description provided for @onboardReadyBody.
   ///
   /// In en, this message translates to:
-  /// **'Add the plug with Wi‑Fi setup, then tap ON/OFF. The app picks the best path automatically.'**
+  /// **'Connect your plug to 2.4 GHz home Wi‑Fi, give it a name, and you’re ready to control it in the app.'**
   String get onboardReadyBody;
 
   /// No description provided for @onboardSetupWifiNow.
   ///
   /// In en, this message translates to:
-  /// **'Set up Wi‑Fi now'**
+  /// **'Set up my plug'**
   String get onboardSetupWifiNow;
 
   /// No description provided for @shareAccess.
@@ -935,7 +935,7 @@ abstract class AppLocalizations {
   /// No description provided for @apStepConnect.
   ///
   /// In en, this message translates to:
-  /// **'Connect'**
+  /// **'Connect & finish'**
   String get apStepConnect;
 
   /// No description provided for @apStepWifi.
@@ -971,7 +971,7 @@ abstract class AppLocalizations {
   /// No description provided for @noPlugHotspotFound.
   ///
   /// In en, this message translates to:
-  /// **'No SmartPlug hotspot found. Power the plug in setup mode, then scan again.'**
+  /// **'Nearby Wi-Fi networks are visible, but the plug’s network is missing.'**
   String get noPlugHotspotFound;
 
   /// No description provided for @plugHotspotSelected.
@@ -1001,7 +1001,7 @@ abstract class AppLocalizations {
   /// No description provided for @softApErrorPermission.
   ///
   /// In en, this message translates to:
-  /// **'Allow location / nearby Wi‑Fi permission, then try again.'**
+  /// **'Allow this app to access Location or nearby Wi-Fi in Settings, then scan again.'**
   String get softApErrorPermission;
 
   /// No description provided for @softApErrorUnavailable.
@@ -1091,8 +1091,20 @@ abstract class AppLocalizations {
   /// No description provided for @wifiPermissionDenied.
   ///
   /// In en, this message translates to:
-  /// **'Allow location / nearby Wi‑Fi so the app can list networks. You can still type a name.'**
+  /// **'Allow Location or nearby Wi‑Fi access to see available networks, or enter your network name manually.'**
   String get wifiPermissionDenied;
+
+  /// No description provided for @openLocationSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open location settings'**
+  String get openLocationSettings;
+
+  /// No description provided for @openWifiSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Wi‑Fi settings'**
+  String get openWifiSettings;
 
   /// No description provided for @apPrepareTitle.
   ///
@@ -1909,6 +1921,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Member'**
   String get householdRoleMember;
+
+  /// No description provided for @apLocationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Location on your phone, then scan again.'**
+  String get apLocationOff;
+
+  /// No description provided for @apWifiOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Wi-Fi on your phone, then scan again.'**
+  String get apWifiOff;
+
+  /// No description provided for @apWrongPlug.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone is connected to a different plug. Join the network shown here and check again.'**
+  String get apWrongPlug;
+
+  /// No description provided for @apManualJoinHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'In your phone’s Wi-Fi settings, join {ssid}. If your phone says there’s no internet, stay connected. Then return here.'**
+  String apManualJoinHelp(String ssid);
+
+  /// No description provided for @apPlugChecklist.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Unplug the plug for 5 seconds.\n2. Plug it back in and wait 15 seconds.\n3. Look for SmartPlug-XXXX in your phone’s Wi-Fi list or scan again.'**
+  String get apPlugChecklist;
+
+  /// No description provided for @apOpenAppSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open app permissions'**
+  String get apOpenAppSettings;
+
+  /// No description provided for @apChooseHousehold.
+  ///
+  /// In en, this message translates to:
+  /// **'Where should this plug appear?'**
+  String get apChooseHousehold;
+
+  /// No description provided for @apPreparingAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'We’re getting your account ready to add this plug. Keep your phone online.'**
+  String get apPreparingAccount;
+
+  /// No description provided for @apRestoringInternet.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting your phone'**
+  String get apRestoringInternet;
+
+  /// No description provided for @apReturnOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch back to your home Wi-Fi or mobile data so we can check the plug.'**
+  String get apReturnOnline;
+
+  /// No description provided for @apOpenNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'This network has no password.'**
+  String get apOpenNetwork;
+
+  /// No description provided for @apUnknownBand.
+  ///
+  /// In en, this message translates to:
+  /// **'Check that this network supports 2.4 GHz.'**
+  String get apUnknownBand;
+
+  /// No description provided for @apStopWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop waiting'**
+  String get apStopWaiting;
+
+  /// No description provided for @apRetryConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Check plug again'**
+  String get apRetryConfirmation;
+
+  /// No description provided for @apRetryConfirmationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The plug received your Wi-Fi details. You can check again when the phone is online.'**
+  String get apRetryConfirmationHint;
+
+  /// No description provided for @apWaitingStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug check paused'**
+  String get apWaitingStopped;
+
+  /// No description provided for @apWaitUpTo90Seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'The plug is joining your Wi-Fi. This can take up to 90 seconds. You can stop and check again.'**
+  String get apWaitUpTo90Seconds;
 }
 
 class _AppLocalizationsDelegate

@@ -24,8 +24,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _error;
   bool _loading = false;
   int _countdown = 0;
-  /// `bale` | `sms`
-  String _channel = 'bale';
+  /// `bale` | `sms` — default SMS (Bale needs @aalebot link first).
+  String _channel = 'sms';
 
   @override
   void dispose() {
@@ -214,15 +214,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               dense: true,
               enabled: !_loading,
               contentPadding: EdgeInsets.zero,
-              title: Text(l10n.channelBale),
-              value: 'bale',
+              title: Text(l10n.channelSms),
+              value: 'sms',
             ),
             RadioListTile<String>(
               dense: true,
               enabled: !_loading,
               contentPadding: EdgeInsets.zero,
-              title: Text(l10n.channelSms),
-              value: 'sms',
+              title: Text(l10n.channelBale),
+              value: 'bale',
             ),
           ],
         ),
