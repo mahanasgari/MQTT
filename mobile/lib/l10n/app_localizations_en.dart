@@ -867,6 +867,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get allDevices => 'All devices';
 
   @override
+  String get powerUnconfirmed => 'Could not confirm power change.';
+
+  @override
   String get controlFailedTips =>
       'Control failed. Try: join SmartPlug-XXXX, same home Wi‑Fi, or check your internet.';
 

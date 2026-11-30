@@ -92,6 +92,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(deviceListProvider, (_, next) {
+      final devices = next.valueOrNull;
+      if (devices != null) {
+        ref.read(wsProvider.notifier).subscribeToDevices(
+          devices.map((device) => device.id).toList(),
+        );
+      }
+    });
     final l10n = AppLocalizations.of(context)!;
     final auth = ref.watch(authProvider);
     final householdsAsync = ref.watch(householdListProvider);
@@ -426,9 +434,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
           lanIp: device.lanIp,
         );
     if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (result == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.controlFailedTips)),
+      messenger.showSnackBar(
+        SnackBar(content: Text(ref.read(deviceControlProvider).confirmationTimedOut
+              ? l10n.powerUnconfirmed
+              : l10n.controlFailedTips)),
       );
     }
   }

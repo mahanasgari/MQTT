@@ -1658,6 +1658,12 @@ abstract class AppLocalizations {
   /// **'All devices'**
   String get allDevices;
 
+  /// No description provided for @powerUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm power change.'**
+  String get powerUnconfirmed;
+
   /// No description provided for @controlFailedTips.
   ///
   /// In en, this message translates to:

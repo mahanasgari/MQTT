@@ -23,4 +23,4 @@ class DeviceNetworkConfig(UUIDMixin, TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
 
-    device = relationship("Device")
+    device = relationship("Device", back_populates="network_config")

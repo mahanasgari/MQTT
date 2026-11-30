@@ -30,15 +30,19 @@ class WebSocketClient {
   final _controller = StreamController<WsMessage>.broadcast();
   StreamSubscription? _subscription;
   Timer? _reconnectTimer;
-  String? _token;
+  Future<String?> Function()? _readToken;
+  final _deviceIds = <String>{};
+  final _connection = StreamController<bool>.broadcast();
+
+  Stream<bool> get connection => _connection.stream;
   bool _disposed = false;
   bool _intentionalClose = false;
 
   Stream<WsMessage> get messages => _controller.stream;
   bool get isConnected => _channel != null;
 
-  Future<void> connect(String token) async {
-    _token = token;
+  Future<void> connect(Future<String?> Function() readToken) async {
+    _readToken = readToken;
     _intentionalClose = false;
     await _doConnect();
   }
@@ -46,11 +50,16 @@ class WebSocketClient {
   Future<void> _doConnect() async {
     if (_disposed) return;
     try {
-      final uri = Uri.parse('$wsBaseUrl/ws?token=$_token');
-      _channel = WebSocketChannel.connect(uri);
-
-      await _channel!.ready.timeout(AppConstants.httpTimeout);
-      _subscription = _channel!.stream.listen(
+      final token = await _readToken?.call();
+      if (token == null || _disposed || _intentionalClose) return;
+      final uri = Uri.parse('$wsBaseUrl/ws').replace(
+        queryParameters: {'token': token},
+      );
+      final channel = WebSocketChannel.connect(uri);
+      _channel = channel;
+      await channel.ready.timeout(AppConstants.httpTimeout);
+      if (_disposed || _intentionalClose || _channel != channel) return;
+      _subscription = channel.stream.listen(
         (data) {
           try {
             final json = jsonDecode(data as String) as Map<String, dynamic>;
@@ -60,13 +69,20 @@ class WebSocketClient {
         onDone: _onDisconnected,
         onError: (_) => _onDisconnected(),
       );
+      if (_deviceIds.isNotEmpty) {
+        _send({'type': 'subscribe', 'device_ids': _deviceIds.toList()});
+      }
+      _connection.add(true);
     } catch (_) {
-      _onDisconnected();
+      if (!_disposed && !_intentionalClose) _onDisconnected();
     }
   }
 
   void _onDisconnected() {
+    final channel = _channel;
     _channel = null;
+    channel?.sink.close();
+    if (!_connection.isClosed) _connection.add(false);
     _subscription?.cancel();
     _subscription = null;
     if (!_intentionalClose && !_disposed) {
@@ -76,10 +92,12 @@ class WebSocketClient {
   }
 
   void subscribe(List<String> deviceIds) {
+    _deviceIds.addAll(deviceIds);
     _send({'type': 'subscribe', 'device_ids': deviceIds});
   }
 
   void unsubscribe(List<String> deviceIds) {
+    _deviceIds.removeAll(deviceIds);
     _send({'type': 'unsubscribe', 'device_ids': deviceIds});
   }
 
@@ -105,5 +123,6 @@ class WebSocketClient {
     _disposed = true;
     disconnect();
     _controller.close();
+    _connection.close();
   }
 }

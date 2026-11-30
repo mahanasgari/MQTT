@@ -36,6 +36,43 @@ export default function GuidePage() {
         </Link>
       </div>
 
+      <Card>
+        <h2 className="text-base font-semibold text-gray-900">{t("pathsTitle")}</h2>
+        <p className="text-sm text-gray-600 mt-2 leading-relaxed">{t("pathsIntro")}</p>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr className="border-b text-gray-500">
+                <th className="py-2 pr-3 font-medium">{t("pathsColPath")}</th>
+                <th className="py-2 pr-3 font-medium">{t("pathsColWhen")}</th>
+                <th className="py-2 pr-2 font-medium">{t("pathsColWeb")}</th>
+                <th className="py-2 font-medium">{t("pathsColMobile")}</th>
+              </tr>
+            </thead>
+            <tbody className="text-gray-700">
+              <tr className="border-b">
+                <td className="py-2 pr-3 font-medium text-gray-900">{t("pathSoftapName")}</td>
+                <td className="py-2 pr-3">{t("pathSoftapWhen")}</td>
+                <td className="py-2 pr-2">{t("pathNo")}</td>
+                <td className="py-2">{t("pathYes")}</td>
+              </tr>
+              <tr className="border-b">
+                <td className="py-2 pr-3 font-medium text-gray-900">{t("pathLanName")}</td>
+                <td className="py-2 pr-3">{t("pathLanWhen")}</td>
+                <td className="py-2 pr-2">{t("pathNo")}</td>
+                <td className="py-2">{t("pathYes")}</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-3 font-medium text-gray-900">{t("pathCloudName")}</td>
+                <td className="py-2 pr-3">{t("pathCloudWhen")}</td>
+                <td className="py-2 pr-2">{t("pathYes")}</td>
+                <td className="py-2">{t("pathYes")}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
       <div className="flex flex-col gap-4">
         {SECTION_IDS.map((id) => {
           const steps = t.raw(`sections.${id}.steps`) as string[];

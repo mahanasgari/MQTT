@@ -24,4 +24,7 @@ class Device(UUIDMixin, TimestampMixin, SoftDeleteMixin, Base):
 
     household = relationship("Household", back_populates="devices")
     state = relationship("DeviceState", back_populates="device", uselist=False, lazy="selectin")
+    network_config = relationship(
+        "DeviceNetworkConfig", back_populates="device", uselist=False, lazy="selectin"
+    )
     events = relationship("DeviceEvent", back_populates="device", lazy="selectin")

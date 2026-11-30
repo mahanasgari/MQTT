@@ -1,5 +1,6 @@
 import uuid
 import logging
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +14,7 @@ from app.schemas.share import (
     ShareUpdate,
 )
 from app.services.access_control import get_effective_permission
-from app.utils.phone import validate_phone
+from app.utils.phone import normalize_to_e164, validate_phone
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -28,6 +29,7 @@ async def _share_to_response(s: SharePermission) -> ShareResponse:
         permission=s.permission,
         status=s.status,
         created_at=s.created_at,
+        expires_at=s.expires_at,
     )
 
 
@@ -37,11 +39,13 @@ async def create_share(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    if not validate_phone(body.target_phone):
+    target = normalize_to_e164(body.target_phone) or body.target_phone.strip()
+    if not validate_phone(target):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Invalid phone number format",
+            detail="Invalid phone number (use 09xxxxxxxxx or +98…)",
         )
+    body.target_phone = target
     if body.scope not in ("device", "household"):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="scope must be 'device' or 'household'")
     if body.permission not in ("view", "control", "admin"):
@@ -68,13 +72,46 @@ async def create_share(
         except PermissionError:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required in this household")
 
+    # Idempotency: reject duplicate non-revoked shares for the same grantee+scope.
+    existing_q = await db.execute(
+        select(SharePermission).where(
+            SharePermission.grantee_phone == body.target_phone,
+            SharePermission.scope == body.scope,
+            SharePermission.scope_id == body.scope_id,
+            SharePermission.deleted_at.is_(None),
+        )
+    )
+    existing = existing_q.scalar_one_or_none()
+    if existing is not None:
+        if existing.status == "pending":
+            # Idempotent: same phone + scope + pending → return existing share.
+            return await _share_to_response(existing)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A share for this phone and scope already exists (revoke it first to re-share)",
+        )
+
+    # Pre-link grantee_user_id if the target phone is already a registered user.
+    grantee_user_q = await db.execute(
+        select(User).where(User.phone == body.target_phone, User.deleted_at.is_(None))
+    )
+    grantee_user = grantee_user_q.scalar_one_or_none()
+
+    expires_at = None
+    if body.expires_in_hours is not None:
+        expires_at = datetime.now(timezone.utc) + timedelta(
+            hours=body.expires_in_hours
+        )
+
     share = SharePermission(
         granted_by=user.id,
         grantee_phone=body.target_phone,
+        grantee_user_id=grantee_user.id if grantee_user else None,
         scope=body.scope,
         scope_id=body.scope_id,
         permission=body.permission,
         status="pending",
+        expires_at=expires_at,
     )
     db.add(share)
     await db.commit()
@@ -130,8 +167,12 @@ async def update_share(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share not found")
     if share.grantee_phone != user.phone:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the grantee can accept or decline")
+    if share.status == body.status:
+        # Already in requested state — return without error (idempotent).
+        return await _share_to_response(share)
 
     share.status = body.status
+    # Always link grantee_user_id so list_accessible_device_ids can find accepted shares.
     share.grantee_user_id = user.id
     await db.commit()
     await db.refresh(share)

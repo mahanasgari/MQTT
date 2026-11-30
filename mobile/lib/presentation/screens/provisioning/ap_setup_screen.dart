@@ -324,7 +324,9 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     await _captureHomeSsid();
     if (!mounted) return;
 
-    if (!await SoftApWifi.hasInternet()) {
+    final internetAvailable = await SoftApWifi.hasInternet();
+    if (!mounted || _leaving) return;
+    if (!internetAvailable) {
       ref.read(provisioningProvider.notifier).setNetworkError();
       setState(() => _step = ApSetupStep.failed);
       return;
@@ -580,7 +582,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
     final ssid = _ssidController.text.trim();
     if (ssid.isEmpty) return;
 
-    if (!await _ensurePairingTokenOrRestart()) return;
+    if (!await _ensurePairingTokenOrRestart() || !mounted || _leaving) return;
 
     setState(() => _step = ApSetupStep.sendingCreds);
 
@@ -614,7 +616,9 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
       return;
     }
 
-    if (!await SoftApWifi.hasInternet()) {
+    final internetAvailable = await SoftApWifi.hasInternet();
+    if (!mounted || _leaving) return;
+    if (!internetAvailable) {
       ref.read(provisioningProvider.notifier).setNetworkError();
       setState(() => _step = ApSetupStep.failed);
       return;
@@ -1343,7 +1347,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
               _connectingAp = false;
               _connectError = null;
               await SoftApWifi.restoreInternet(preferredSsid: _homeSsid);
-              if (!await _ensurePairingTokenOrRestart()) return;
+              if (!await _ensurePairingTokenOrRestart() || !mounted || _leaving) return;
               if (!mounted) return;
               setState(() => _step = ApSetupStep.connectToAp);
             },
@@ -1364,7 +1368,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen> {
                 setState(() => _step = ApSetupStep.enterSerialOnline);
                 return;
               }
-              if (!await _ensurePairingTokenOrRestart()) return;
+              if (!await _ensurePairingTokenOrRestart() || !mounted || _leaving) return;
               if (!mounted) return;
               setState(() => _step = ApSetupStep.enterWifiCreds);
             },

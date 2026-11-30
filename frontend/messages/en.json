@@ -26,6 +26,8 @@
     "dashboard": "Dashboard",
     "devices": "Devices",
     "shares": "Shares",
+    "incoming": "Incoming",
+    "households": "Households",
     "guide": "Guide"
   },
   "login": {
@@ -33,21 +35,28 @@
     "subtitlePhone": "Sign in with your phone number",
     "subtitleOtp": "Enter the verification code",
     "phone": "Phone number",
-    "phoneHint": "+1234567890",
+    "phoneHint": "09121234567",
     "sendOtp": "Send code",
     "otp": "Verification code",
     "verify": "Verify",
     "codeSentTo": "Code sent to",
+    "codeSentViaBale": "Code sent in Bale to",
+    "codeSentViaSms": "Code sent by SMS to",
+    "channelLabel": "Receive code via",
+    "channelBale": "Bale (@aalebot)",
+    "channelSms": "SMS",
     "changeNumber": "Change number",
     "resendIn": "Resend in {sec}s",
     "resendCode": "Resend code",
     "footer": "OTP-based authentication · no password needed",
+    "baleHint": "For Bale: message @aalebot first and share your phone, then send the code.",
+    "smsHint": "SMS uses Melipayamak. Enter your number as 09xxxxxxxxx.",
     "devHint": "Dev mode: add ?dev=1 to URL for OTP auto-fill",
     "devFetching": "Fetching OTP…",
     "devFilled": "DEV: OTP auto-filled ({code})",
     "devUnavailable": "DEV: OTP endpoint unavailable — check backend logs",
     "errPhoneRequired": "Enter your phone number",
-    "errPhoneInvalid": "Phone must start with + followed by country code and number",
+    "errPhoneInvalid": "Use 09xxxxxxxxx (Iran mobile)",
     "errSendOtp": "Failed to send OTP",
     "errOtpRequired": "Enter the verification code",
     "errInvalidCode": "Invalid code"
@@ -75,6 +84,11 @@
     "viewAll": "View all",
     "noEvents": "No recent events",
     "createFailed": "Failed to create household",
+    "renameFailed": "Failed to rename household",
+    "shareHousehold": "Share Household",
+    "noDevicesInHousehold": "No devices in this household",
+    "noDevicesInHouseholdHint": "Add a device or share one from the mobile app",
+    "showAll": "Show all",
     "timeAgo": "{value}s ago",
     "timeAgoMin": "{value}m ago",
     "timeAgoHr": "{value}h ago",
@@ -90,6 +104,7 @@
     "loadFailed": "Failed to load devices"
   },
   "deviceDetail": {
+    "powerUnconfirmed": "Could not confirm power change.",
     "loadFailed": "Failed to load device",
     "renameFailed": "Failed to rename",
     "simulateFailed": "Failed to simulate device",
@@ -103,7 +118,10 @@
     "shareAccess": "Share Access",
     "simulateOnline": "Simulate online",
     "simulateOffline": "Simulate offline",
-    "localTestHint": "Use this if you have no ESP8266 — the plug appears online and the toggle works."
+    "localTestHint": "Use this if you have no ESP8266 — the plug appears online and the toggle works.",
+    "viewOnly": "View only",
+    "viewOnlyHint": "You have view-only access. Ask the owner for control permission.",
+    "cloudControlNote": "Web control uses the cloud path. SoftAP / LAN HTTP is available in the mobile app."
   },
   "deviceEvents": {
     "title": "Event History",
@@ -126,7 +144,7 @@
     "subtitle": "Manage who can access this device",
     "back": "← Back to device",
     "phone": "Phone number",
-    "phoneHint": "+1234567890",
+    "phoneHint": "09121234567",
     "phoneRequired": "Phone number is required",
     "permission": "Permission",
     "permView": "View",
@@ -151,7 +169,7 @@
   },
   "addDevice": {
     "title": "Add device",
-    "subtitle": "Register a smart plug using its serial number and pairing token.",
+    "subtitle": "Claim a plug with its serial + pairing token. Wi‑Fi setup is done on the phone (app or plug setup page) — customers never install MQTT.",
     "back": "← Back to devices",
     "stepSerial": "Serial",
     "stepToken": "Token",
@@ -159,12 +177,12 @@
     "stepDone": "Done",
     "serial": "Device serial number",
     "serialLabel": "Serial",
-    "serialPlaceholder": "SN-2026-000001",
+    "serialPlaceholder": "SP0005C873",
     "name": "Device name (optional)",
     "namePlaceholder": "e.g. Living Room",
     "getToken": "Get pairing token",
     "token": "Pairing token",
-    "tokenHint": "Use this token on the device label or share it with the mobile app claim flow. Token expires in 24 hours.",
+    "tokenHint": "Use this token with the mobile app claim flow. Token expires in 24 hours.",
     "register": "Register device",
     "linkHint": "Device registered. Link it to a household to control it from the dashboard.",
     "household": "Household",
@@ -175,7 +193,9 @@
     "successHint": "Your device is linked and ready to control.",
     "viewDevices": "View devices",
     "goDashboard": "Go to dashboard",
-    "wifiHint": "Setting up via Wi-Fi? Use the setup guide on your phone.",
+    "wifiHint": "Wi‑Fi setup is on the phone only (desktop browsers cannot join the plug’s SoftAP).",
+    "wifiSetupTitle": "How buyers set up Wi‑Fi",
+    "wifiSetupSteps": "1) In the app Wi‑Fi wizard, enter the serial while still on internet (pairing token is fetched first). 2) Join SmartPlug-XXXX (ignore “no internet”). 3) Enter home 2.4 GHz Wi‑Fi — credentials go only to the plug. 4) Leave SoftAP, rejoin home Wi‑Fi; the app finishes cloud register. No Mosquitto on the customer router.",
     "localTest": "Add local test device",
     "localTestHint": "No hardware: creates a virtual plug, links it, and brings it online.",
     "setupGuide": "setup guide",
@@ -183,7 +203,14 @@
     "registerFailed": "Failed to register device",
     "householdRequired": "Select or create a household",
     "householdFailed": "Failed to create household",
-    "linkFailed": "Failed to link device"
+    "linkFailed": "Failed to link device",
+    "controlModesTitle": "3 control modes",
+    "modeCloud": "Cloud MQTT (web + mobile remote)",
+    "modeCloudDesc": "Always available from any network. This website uses cloud only — no local access from desktop browsers.",
+    "modeLan": "LAN HTTP (mobile, same Wi-Fi)",
+    "modeLanDesc": "Mobile app prefers local HTTP when on the same Wi-Fi for faster response. Not available in desktop browsers.",
+    "modeSoftAP": "SoftAP HTTP (first-time Wi-Fi setup)",
+    "modeSoftAPDesc": "App fetches a pairing token while online, then phone joins SmartPlug-XXXX and sends home Wi‑Fi to the plug. One-time only. Prefer the app wizard; browser SoftAP (http://192.168.4.1) needs Samsung Internet / Safari if Chrome blocks no-internet Wi‑Fi."
   },
   "guide": {
     "title": "Setup guide",
@@ -191,6 +218,20 @@
     "backDashboard": "← Dashboard",
     "manageShares": "Manage shares",
     "addDevice": "Add device",
+    "pathsTitle": "SoftAP vs LAN vs cloud",
+    "pathsIntro": "Mobile tries SoftAP → LAN → cloud automatically. This website always uses the cloud path (seller MQTT). You never install Mosquitto at home.",
+    "pathsColPath": "Path",
+    "pathsColWhen": "When it works",
+    "pathsColWeb": "Web",
+    "pathsColMobile": "Mobile app",
+    "pathSoftapName": "SoftAP",
+    "pathSoftapWhen": "Phone joined to SmartPlug-XXXX (first Wi‑Fi setup or no home router)",
+    "pathLanName": "LAN HTTP",
+    "pathLanWhen": "Phone on the same 2.4 GHz Wi‑Fi as the plug — works even if home internet is down",
+    "pathCloudName": "Cloud",
+    "pathCloudWhen": "Internet available (control from anywhere)",
+    "pathYes": "Yes",
+    "pathNo": "—",
     "sections": {
       "login": {
         "title": "1. Log in with your phone",
@@ -209,18 +250,20 @@
         ]
       },
       "addDevice": {
-        "title": "3. Add a device",
+        "title": "3. Add a device (customers: plug + app only)",
         "steps": [
-          "Claim code (web or mobile): enter the serial (e.g. SN-2026-000001) and pairing token, then link to a household.",
-          "Wi-Fi setup (mobile): put the plug in AP mode, connect to SmartPlug-XXXX Wi-Fi, enter home Wi-Fi credentials and serial in the app.",
-          "The device must connect to the internet and MQTT before it shows as online."
+          "Never install Mosquitto / MQTT on the home modem — cloud MQTT runs only on the seller server.",
+          "On the phone app: enter serial while online (token first) → join SoftAP → send home Wi‑Fi → leave SoftAP → wait for cloud register → link household.",
+          "On web (this site): claim with serial + pairing token and link to a household. SoftAP Wi‑Fi setup cannot be done from a desktop browser.",
+          "After setup: same-home control uses LAN HTTP; remote control uses our cloud MQTT."
         ]
       },
       "control": {
         "title": "4. Control power",
         "steps": [
-          "Open the dashboard to see all devices in the selected household.",
-          "Tap the power toggle to turn a plug on or off.",
+          "See the comparison table above: SoftAP = on plug Wi‑Fi; LAN = same home Wi‑Fi; cloud = internet.",
+          "Web dashboard toggle always uses cloud MQTT (desktop browsers cannot reach LAN/SoftAP).",
+          "Mobile tries SoftAP, then LAN HTTP, then cloud — fastest local path wins.",
           "Green online badge means the device is reachable; offline means it lost connection."
         ]
       },
@@ -235,10 +278,10 @@
       "troubleshoot": {
         "title": "6. Troubleshooting",
         "steps": [
-          "Device stays offline: confirm home Wi-Fi password, serial matches the label, and MQTT broker is reachable.",
+          "Device stays offline: use 2.4 GHz Wi‑Fi (not 5 GHz), check password, confirm serial, and that the seller MQTT server is up.",
           "Cannot register: pairing token may be expired (24 h) — generate a new one from Add Device.",
           "No control permission: ask the device owner for control or admin access.",
-          "For deployment details, see docs/fa/START_HERE.md in the project repository."
+          "Phone browser cannot open SoftAP page: use Samsung Internet / Safari (Chrome often fails on no-internet Wi‑Fi)."
         ]
       }
     }
@@ -262,7 +305,7 @@
       },
       "control": {
         "title": "Control power",
-        "body": "Toggle devices from the dashboard. Status updates in real time when the device is online."
+        "body": "Web uses cloud only. Mobile tries SoftAP → LAN → cloud on the same Wi‑Fi. Open the full guide for the comparison table."
       },
       "share": {
         "title": "Share access",
@@ -277,11 +320,15 @@
     "devices": "Devices",
     "households": "Households",
     "events": "Events",
+    "shares": "Shares",
     "totalUsers": "Users",
     "totalHouseholds": "Households",
     "totalDevices": "Devices",
     "onlineDevices": "Online",
     "linkedDevices": "Linked",
+    "totalShares": "Shares",
+    "pendingShares": "Pending shares",
+    "householdsCol": "Households",
     "seedDevice": "Seed device serial",
     "serial": "Serial",
     "createToken": "Create pairing token",
@@ -290,17 +337,45 @@
     "role": "Admin flag",
     "members": "Members",
     "deviceCount": "Devices",
+    "deviceSerials": "Device serials",
+    "unlink": "Unlink",
+    "softDelete": "Delete",
+    "actions": "Actions",
+    "grantee": "Grantee",
+    "scope": "Scope",
+    "permission": "Permission",
+    "status": "Status",
+    "revoke": "Revoke",
     "accessDenied": "Platform admin access required",
     "backToApp": "Back to app",
     "colType": "Type",
     "colDevice": "Device",
     "colInitiator": "Initiator",
-    "colTime": "Time"
+    "colTime": "Time",
+    "loginTitle": "Admin sign in",
+    "loginSubtitle": "Username and password for the platform panel",
+    "username": "Username",
+    "password": "Password",
+    "signIn": "Sign in",
+    "errLogin": "Invalid username or password",
+    "otpLoginLink": "User OTP login"
   },
   "shares": {
     "title": "My Shares",
     "incoming": "Incoming Shares",
     "myShares": "My Shares",
+    "shareHousehold": "Share Household",
+    "shareHouseholdTitle": "Share a household with someone",
+    "householdLabel": "Household",
+    "selectHousehold": "Select household…",
+    "householdRequired": "Select a household",
+    "phone": "Phone number",
+    "phoneRequired": "Phone number is required",
+    "permView": "View",
+    "permControl": "Control",
+    "permAdmin": "Admin",
+    "createFailed": "Failed to create share",
+    "sendInvitation": "Send Invitation",
     "grantee": "Grantee",
     "scope": "Scope",
     "permission": "Permission",
@@ -327,6 +402,23 @@
     "statusPending": "pending",
     "statusDeclined": "declined",
     "done": "Done"
+  },
+  "households": {
+    "title": "Households",
+    "subtitle": "Group devices into sections (Home, Shop…) and share the whole section",
+    "sharePageHint": "Use Share on a household to invite someone by phone number.",
+    "create": "+ New household",
+    "householdName": "Household name",
+    "namePlaceholder": "e.g. Home",
+    "empty": "No households yet",
+    "emptyHint": "Create a household to group your devices",
+    "createFailed": "Failed to create household",
+    "renameFailed": "Failed to rename household",
+    "deleteFailed": "Failed to delete household",
+    "loadFailed": "Failed to load households",
+    "deviceCount": "{count} device(s)",
+    "share": "Share",
+    "deleteConfirm": "Delete?"
   },
   "errors": {
     "loadFailed": "Failed to load data",

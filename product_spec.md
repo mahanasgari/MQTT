@@ -27,7 +27,11 @@ Commercial IoT smart-plug platform. Customers buy physical smart plugs, register
 6. User links plug to their household.
 
 ### Device control
-- ON / OFF toggle via app or web.
+- ON / OFF via app or web.
+- Three paths (no customer MQTT broker): SoftAP HTTP, LAN HTTP, seller cloud MQTT.
+- App order: SoftAP → LAN → cloud; may prefer last successful path briefly.
+- Multi-device: one account, many plugs, grouped by household (section).
+- Offline: cached device list; SoftAP/LAN still work without API/internet.
 - Future extensibility: scheduled ON/OFF, automations (rule engine).
 
 ### Real-time state

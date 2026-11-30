@@ -1,5 +1,6 @@
 import uuid
-from sqlalchemy import String, ForeignKey
+from datetime import datetime
+from sqlalchemy import String, ForeignKey, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Base, UUIDMixin, TimestampMixin, SoftDeleteMixin
 
@@ -16,3 +17,6 @@ class SharePermission(UUIDMixin, TimestampMixin, SoftDeleteMixin, Base):
     scope_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     permission: Mapped[str] = mapped_column(String(20), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

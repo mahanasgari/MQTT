@@ -28,7 +28,28 @@ async def create_otp(db: AsyncSession, phone: str) -> OtpCode:
     return otp
 
 
+async def _get_or_create_user(db: AsyncSession, phone: str) -> User:
+    result = await db.execute(select(User).where(User.phone == phone))
+    user = result.scalar_one_or_none()
+    if user is None:
+        user = User(phone=phone)
+        db.add(user)
+    return user
+
+
 async def verify_otp(db: AsyncSession, phone: str, code: str) -> User | None:
+    bypass_code = (settings.DEV_LOGIN_BYPASS_CODE or "").strip()
+    if (
+        bypass_code
+        and code.strip() == bypass_code
+        and settings.is_dev_login_bypass_phone(phone)
+    ):
+        logger.warning("Dev login bypass used for %s", phone)
+        user = await _get_or_create_user(db, phone)
+        await db.commit()
+        await db.refresh(user)
+        return user
+
     now = datetime.now(timezone.utc)
     result = await db.execute(
         select(OtpCode)
@@ -42,11 +63,7 @@ async def verify_otp(db: AsyncSession, phone: str, code: str) -> User | None:
 
     otp.used = True
 
-    result = await db.execute(select(User).where(User.phone == phone))
-    user = result.scalar_one_or_none()
-    if user is None:
-        user = User(phone=phone)
-        db.add(user)
+    user = await _get_or_create_user(db, phone)
 
     await db.commit()
     await db.refresh(user)

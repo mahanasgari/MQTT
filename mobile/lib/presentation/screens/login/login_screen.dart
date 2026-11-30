@@ -203,25 +203,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               color: Colors.grey[700],
             ),
       ),
-      RadioListTile<String>(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: Text(l10n.channelBale),
-        value: 'bale',
+      RadioGroup<String>(
         groupValue: _channel,
-        onChanged: _loading
-            ? null
-            : (v) => setState(() => _channel = v ?? 'bale'),
-      ),
-      RadioListTile<String>(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: Text(l10n.channelSms),
-        value: 'sms',
-        groupValue: _channel,
-        onChanged: _loading
-            ? null
-            : (v) => setState(() => _channel = v ?? 'sms'),
+        onChanged: (value) {
+          if (!_loading && value != null) setState(() => _channel = value);
+        },
+        child: Column(
+          children: [
+            RadioListTile<String>(
+              dense: true,
+              enabled: !_loading,
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.channelBale),
+              value: 'bale',
+            ),
+            RadioListTile<String>(
+              dense: true,
+              enabled: !_loading,
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.channelSms),
+              value: 'sms',
+            ),
+          ],
+        ),
       ),
       if (_channel == 'bale')
         Padding(

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@/lib/auth";
-import { useRouter, Link } from "@/i18n/navigation";
+import { useRouter, Link, usePathname } from "@/i18n/navigation";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { api, ApiError } from "@/lib/api";
@@ -15,17 +15,25 @@ export default function AdminLayout({
 }) {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const t = useTranslations("admin");
-  const tc = useTranslations("common");
   const [allowed, setAllowed] = useState<boolean | null>(null);
 
+  const isLoginPage =
+    pathname === "/admin/login" || pathname.endsWith("/admin/login");
+
   useEffect(() => {
+    if (isLoginPage) {
+      setAllowed(true);
+      return;
+    }
     if (!isLoading && !isAuthenticated) {
-      router.push("/login");
+      router.push("/admin/login");
       return;
     }
     if (isAuthenticated) {
-      api.adminStats()
+      api
+        .adminStats()
         .then(() => setAllowed(true))
         .catch((e) => {
           if (e instanceof ApiError && e.status === 403) {
@@ -36,7 +44,11 @@ export default function AdminLayout({
           }
         });
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [isAuthenticated, isLoading, router, isLoginPage]);
+
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
 
   if (isLoading || allowed === null) {
     return (
@@ -53,6 +65,7 @@ export default function AdminLayout({
     { href: "/admin/users", label: t("users") },
     { href: "/admin/devices", label: t("devices") },
     { href: "/admin/households", label: t("households") },
+    { href: "/admin/shares", label: t("shares") },
     { href: "/admin/events", label: t("events") },
   ];
 

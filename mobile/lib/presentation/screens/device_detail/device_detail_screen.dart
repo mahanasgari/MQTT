@@ -50,7 +50,6 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen>
 
   @override
   void dispose() {
-    ref.read(wsProvider.notifier).unsubscribeFromDevice(widget.deviceId);
     _tabController.dispose();
     super.dispose();
   }
@@ -568,21 +567,23 @@ class _ControlTab extends ConsumerWidget {
 
     if (!context.mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context)..clearSnackBars();
     if (result != null) {
-      ref.read(deviceControlProvider.notifier).clearError();
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
-            '${isOn ? l10n.turnedOff : l10n.turnedOn} · ${_localizedPath(result.path)}',
+            '${result.power == 'on' ? l10n.turnedOn : l10n.turnedOff} · ${_localizedPath(result.path)}',
           ),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(
-          content: Text(l10n.controlFailedTips),
+          content: Text(ref.read(deviceControlProvider).confirmationTimedOut
+              ? l10n.powerUnconfirmed
+              : l10n.controlFailedTips),
           backgroundColor: AppTheme.error,
           duration: const Duration(seconds: 4),
           behavior: SnackBarBehavior.floating,
@@ -618,8 +619,7 @@ class _PreferredPathPickerState extends State<_PreferredPathPicker> {
   Future<void> _load() async {
     final v = await SecureStorage.preferredControlPath(widget.serial);
     if (!mounted) return;
-    // Default Auto = cloud-first; SoftAP is no longer the preferred path.
-    setState(() => _value = (v == null || v.isEmpty) ? 'cloud' : v);
+    setState(() => _value = (v == null || v.isEmpty) ? 'auto' : v);
   }
 
   Future<void> _set(String next) async {

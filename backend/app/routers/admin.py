@@ -12,6 +12,7 @@ from app.models.device_state import DeviceState
 from app.models.device_event import DeviceEvent
 from app.models.household import Household, HouseholdMember
 from app.models.pairing_token import PairingToken
+from app.models.share_permission import SharePermission
 from app.config import settings
 from app.schemas.admin import (
     AdminStatsResponse,
@@ -20,10 +21,13 @@ from app.schemas.admin import (
     AdminDeviceListResponse,
     AdminHouseholdResponse,
     AdminHouseholdListResponse,
+    AdminHouseholdMember,
     AdminDeviceCreateRequest,
     AdminDeviceUpdateRequest,
     AdminPairingTokenRequest,
     AdminEventListResponse,
+    AdminShareResponse,
+    AdminShareListResponse,
 )
 from app.schemas.device import DeviceResponse, DeviceStateResponse, PairingTokenResponse, DeviceEventResponse
 from app.routers.devices import _device_to_response
@@ -55,12 +59,23 @@ async def admin_stats(
     devices_online = (await db.execute(
         select(sa_func.count(DeviceState.device_id)).where(DeviceState.connectivity == "online")
     )).scalar() or 0
+    shares = (await db.execute(
+        select(sa_func.count(SharePermission.id)).where(SharePermission.deleted_at.is_(None))
+    )).scalar() or 0
+    shares_pending = (await db.execute(
+        select(sa_func.count(SharePermission.id)).where(
+            SharePermission.deleted_at.is_(None),
+            SharePermission.status == "pending",
+        )
+    )).scalar() or 0
     return AdminStatsResponse(
         users=users,
         households=households,
         devices=devices,
         devices_online=devices_online,
         devices_linked=devices_linked,
+        shares=shares,
+        shares_pending=shares_pending,
     )
 
 
@@ -81,16 +96,21 @@ async def admin_list_users(
         .limit(limit)
         .offset(offset)
     )
-    users = [
-        AdminUserResponse(
-            id=u.id,
-            phone=u.phone,
-            display_name=u.display_name,
-            is_platform_admin=u.is_platform_admin,
-            created_at=u.created_at,
+    users = []
+    for u in result.scalars().all():
+        household_count = (await db.execute(
+            select(sa_func.count(HouseholdMember.id)).where(HouseholdMember.user_id == u.id)
+        )).scalar() or 0
+        users.append(
+            AdminUserResponse(
+                id=u.id,
+                phone=u.phone,
+                display_name=u.display_name,
+                is_platform_admin=u.is_platform_admin,
+                household_count=household_count,
+                created_at=u.created_at,
+            )
         )
-        for u in result.scalars().all()
-    ]
     return AdminUserListResponse(users=users, total=total)
 
 
@@ -190,26 +210,83 @@ async def admin_list_households(
     )
     households = []
     for h in result.scalars().all():
-        member_count = (await db.execute(
-            select(sa_func.count(HouseholdMember.id)).where(HouseholdMember.household_id == h.id)
-        )).scalar() or 0
-        device_count = (await db.execute(
-            select(sa_func.count(Device.id)).where(
+        members_result = await db.execute(
+            select(HouseholdMember, User)
+            .join(User, User.id == HouseholdMember.user_id)
+            .where(HouseholdMember.household_id == h.id)
+        )
+        members = [
+            AdminHouseholdMember(user_id=m.user_id, phone=u.phone, role=m.role)
+            for m, u in members_result.all()
+        ]
+        devices_result = await db.execute(
+            select(Device.serial).where(
                 Device.household_id == h.id,
                 Device.deleted_at.is_(None),
             )
-        )).scalar() or 0
+        )
+        device_serials = list(devices_result.scalars().all())
         households.append(
             AdminHouseholdResponse(
                 id=h.id,
                 name=h.name,
                 timezone=h.timezone,
-                member_count=member_count,
-                device_count=device_count,
+                member_count=len(members),
+                device_count=len(device_serials),
+                members=members,
+                device_serials=device_serials,
                 created_at=h.created_at,
             )
         )
     return AdminHouseholdListResponse(households=households, total=total)
+
+
+@router.get("/shares", response_model=AdminShareListResponse)
+async def admin_list_shares(
+    status_filter: str | None = Query(None, alias="status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(require_platform_admin),
+):
+    q = select(SharePermission).where(SharePermission.deleted_at.is_(None))
+    if status_filter:
+        q = q.where(SharePermission.status == status_filter)
+    total = (await db.execute(select(sa_func.count()).select_from(q.subquery()))).scalar() or 0
+    result = await db.execute(
+        q.order_by(SharePermission.created_at.desc()).limit(limit).offset(offset)
+    )
+    shares = [
+        AdminShareResponse(
+            id=s.id,
+            granted_by=s.granted_by,
+            grantee_phone=s.grantee_phone,
+            grantee_user_id=s.grantee_user_id,
+            scope=s.scope,
+            scope_id=s.scope_id,
+            permission=s.permission,
+            status=s.status,
+            expires_at=s.expires_at,
+            created_at=s.created_at,
+        )
+        for s in result.scalars().all()
+    ]
+    return AdminShareListResponse(shares=shares, total=total)
+
+
+@router.delete("/shares/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_revoke_share(
+    share_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _admin: User = Depends(require_platform_admin),
+):
+    share = await db.get(SharePermission, share_id)
+    if share is None or share.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share not found")
+    share.status = "revoked"
+    share.deleted_at = datetime.now(timezone.utc)
+    await db.commit()
+    return None
 
 
 @router.post("/pairing-token", response_model=PairingTokenResponse, status_code=status.HTTP_201_CREATED)

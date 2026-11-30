@@ -12,6 +12,8 @@ const links = [
   { href: "/dashboard", key: "dashboard" as const },
   { href: "/devices", key: "devices" as const },
   { href: "/shares", key: "shares" as const },
+  { href: "/shares/incoming", key: "incoming" as const },
+  { href: "/households", key: "households" as const },
 ];
 
 export function Navbar() {

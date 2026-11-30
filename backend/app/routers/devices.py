@@ -32,14 +32,23 @@ from app.schemas.device import (
 from app.schemas.share import SharedUserResponse, SharedUserListResponse
 from app.config import settings
 from app.models.household import Household, HouseholdMember
-from app.services.access_control import list_accessible_device_ids, verify_household_role, list_user_households
+from app.services.mqtt_service import PowerCommandPending
+from app.services.access_control import (
+    list_accessible_device_ids,
+    verify_household_role,
+    list_user_households,
+    get_effective_permission,
+    get_household_role,
+)
 from app.services.device_service import create_device_event, apply_local_telemetry
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-async def _device_to_response(device: Device) -> DeviceResponse:
+async def _device_to_response(
+    device: Device, *, role: str | None = None
+) -> DeviceResponse:
     state = None
     if device.state:
         state = DeviceStateResponse(
@@ -48,14 +57,18 @@ async def _device_to_response(device: Device) -> DeviceResponse:
             last_changed_at=device.state.last_changed_at,
             last_seen_at=device.state.last_seen_at,
         )
+    net = getattr(device, "network_config", None)
     return DeviceResponse(
         id=device.id,
         serial=device.serial,
         name=device.name,
         household_id=device.household_id,
         firmware_version=device.firmware_version,
+        lan_ip=net.ip_address if net else None,
+        wifi_ssid=net.wifi_ssid if net else None,
         state=state,
         created_at=device.created_at,
+        role=role,
     )
 
 
@@ -83,7 +96,18 @@ async def list_devices(
     elif linked is False:
         devices = [d for d in devices if d.household_id is None]
 
-    items = [await _device_to_response(d) for d in devices]
+    items = []
+    for d in devices:
+        # Only expose role for share-based access (not household ownership).
+        role = None
+        is_member = False
+        if d.household_id is not None:
+            is_member = (
+                await get_household_role(db, user.id, d.household_id) is not None
+            )
+        if not is_member:
+            role = await get_effective_permission(db, user.id, d.id)
+        items.append(await _device_to_response(d, role=role))
     return DeviceListResponse(devices=items)
 
 
@@ -240,6 +264,8 @@ async def create_local_test_device(
     user: User = Depends(get_current_user),
 ):
     """One-click virtual plug for local testing (no hardware required)."""
+    if not settings.is_development:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     household_id = body.household_id
     if household_id is None:
         rows = await list_user_households(db, user.id)
@@ -290,8 +316,18 @@ async def create_local_test_device(
 @router.get("/{device_id}", response_model=DeviceResponse)
 async def get_device(
     device: Device = Depends(require_device_permission("view")),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
-    return await _device_to_response(device)
+    role = None
+    is_member = False
+    if device.household_id is not None:
+        is_member = (
+            await get_household_role(db, user.id, device.household_id) is not None
+        )
+    if not is_member:
+        role = await get_effective_permission(db, user.id, device.id)
+    return await _device_to_response(device, role=role)
 
 
 @router.get("/{device_id}/state", response_model=DeviceFullStateResponse)
@@ -464,16 +500,8 @@ async def control_device(
         )
 
     mqtt = getattr(request.app.state, "mqtt", None)
-    mqtt_ok = False
-    if mqtt is not None and mqtt.is_connected:
-        try:
-            await mqtt.publish_command(device.serial, body.command, body.value)
-            mqtt_ok = True
-        except Exception as e:
-            logger.error("Failed to publish MQTT command to %s: %s", device.serial, e)
-
     is_virtual = (device.firmware_version or "").lower() == "virtual"
-    if is_virtual or not mqtt_ok:
+    if is_virtual:
         data = await apply_local_telemetry(
             db,
             device,
@@ -488,15 +516,20 @@ async def control_device(
                 device.serial, power=body.value, connectivity="online"
             )
         await _broadcast_state(request, device.id, data)
-        if not mqtt_ok and not is_virtual:
-            logger.warning("MQTT unavailable — applied local state for %s", device.serial)
-        return {"status": "accepted"}
+        return {"status": "confirmed"}
 
-    if not mqtt_ok:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail="MQTT publish failed"
-        )
-    return {"status": "accepted"}
+    if mqtt is None or not mqtt.is_connected:
+        raise HTTPException(status_code=502, detail="MQTT publish failed")
+    try:
+        await mqtt.confirm_power(device.serial, body.value)
+    except PowerCommandPending:
+        raise HTTPException(status_code=409, detail="A power command is already pending")
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="Plug did not confirm power change")
+    except Exception:
+        logger.exception("Failed to publish MQTT command to %s", device.serial)
+        raise HTTPException(status_code=502, detail="MQTT publish failed")
+    return {"status": "confirmed"}
 
 
 @router.post("/{device_id}/simulate", response_model=DeviceResponse)
@@ -508,6 +541,8 @@ async def simulate_device(
     device: Device = Depends(require_device_permission("control")),
 ):
     """Bring a device online/offline locally (virtual plug or MQTT echo)."""
+    if not settings.is_development:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     power = body.power if body.power in ("on", "off") else None
     connectivity = body.connectivity if body.connectivity in ("online", "offline") else "online"
     if power is None:

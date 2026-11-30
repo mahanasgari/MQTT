@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { Card } from "@/components/ui/Card";
 import { Spinner } from "@/components/ui/Spinner";
 import type { AdminUserResponse } from "@/types";
@@ -13,7 +13,8 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.adminListUsers({ limit: 100 })
+    api
+      .adminListUsers({ limit: 100 })
       .then((r) => setUsers(r.users))
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -37,6 +38,7 @@ export default function AdminUsersPage() {
               <th className="text-start p-3">{t("phone")}</th>
               <th className="text-start p-3">Name</th>
               <th className="text-start p-3">{t("role")}</th>
+              <th className="text-start p-3">{t("householdsCol")}</th>
               <th className="text-start p-3">Created</th>
             </tr>
           </thead>
@@ -46,7 +48,10 @@ export default function AdminUsersPage() {
                 <td className="p-3 font-mono">{u.phone}</td>
                 <td className="p-3">{u.display_name || "—"}</td>
                 <td className="p-3">{u.is_platform_admin ? "✓" : "—"}</td>
-                <td className="p-3 text-gray-500">{new Date(u.created_at).toLocaleDateString()}</td>
+                <td className="p-3">{u.household_count ?? 0}</td>
+                <td className="p-3 text-gray-500">
+                  {new Date(u.created_at).toLocaleDateString()}
+                </td>
               </tr>
             ))}
           </tbody>

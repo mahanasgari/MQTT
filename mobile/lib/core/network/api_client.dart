@@ -10,6 +10,7 @@ class ApiClient {
   static final ApiClient instance = ApiClient._();
 
   final _client = http.Client();
+  Future<bool>? _refreshInFlight;
 
   Future<Map<String, String>> _headers({bool skipAuth = false}) async {
     final headers = <String, String>{
@@ -40,13 +41,13 @@ class ApiClient {
               ..body = body != null ? jsonEncode(body) : '',
           )
           .timeout(AppConstants.httpTimeout);
-      res = await http.Response.fromStream(streamed);
+      res = await http.Response.fromStream(streamed).timeout(AppConstants.httpTimeout);
     } catch (e) {
       throw ApiError(0, 'Network error: ${e.toString()}');
     }
 
     if (res.statusCode == 401 && !skipAuth) {
-      final refreshed = await _tryRefresh();
+      final refreshed = await _refresh(headers['Authorization']);
       if (refreshed) {
         final newHeaders = await _headers(skipAuth: false);
         final streamed = await _client
@@ -56,7 +57,7 @@ class ApiClient {
                 ..body = body != null ? jsonEncode(body) : '',
             )
             .timeout(AppConstants.httpTimeout);
-        res = await http.Response.fromStream(streamed);
+        res = await http.Response.fromStream(streamed).timeout(AppConstants.httpTimeout);
       } else {
         await SecureStorage.clear();
         throw ApiError(401, 'Session expired');
@@ -76,6 +77,16 @@ class ApiClient {
     return jsonDecode(res.body);
   }
 
+  Future<bool> _refresh(String? previousAuthorization) async {
+    final current = await SecureStorage.accessToken;
+    if (current != null && 'Bearer $current' != previousAuthorization) {
+      return true;
+    }
+    return _refreshInFlight ??= _tryRefresh().whenComplete(() {
+      _refreshInFlight = null;
+    });
+  }
+
   Future<bool> _tryRefresh() async {
     final token = await SecureStorage.refreshToken;
     if (token == null) return false;
@@ -90,8 +101,9 @@ class ApiClient {
         refreshToken: data['refresh_token'] as String,
       );
       return true;
-    } catch (_) {
-      return false;
+    } on ApiError catch (error) {
+      if (error.isUnauthorized) return false;
+      rethrow;
     }
   }
 

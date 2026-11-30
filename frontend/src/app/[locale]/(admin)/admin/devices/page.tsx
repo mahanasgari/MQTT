@@ -19,10 +19,14 @@ export default function AdminDevicesPage() {
   const [tokenSerial, setTokenSerial] = useState("");
   const [createdToken, setCreatedToken] = useState("");
   const [msg, setMsg] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
 
   const load = () => {
     setLoading(true);
-    api.adminListDevices({ serial: serial || undefined, limit: 100 })
+    api
+      .adminListDevices({ serial: serial || undefined, limit: 100 })
       .then((r) => setDevices(r.devices))
       .finally(() => setLoading(false));
   };
@@ -46,12 +50,30 @@ export default function AdminDevicesPage() {
   const handleToken = async () => {
     try {
       const res = await api.adminCreatePairingToken({
-        serial: tokenSerial.trim() ? tokenSerial.trim().toUpperCase() : undefined,
+        serial: tokenSerial.trim()
+          ? tokenSerial.trim().toUpperCase()
+          : undefined,
       });
       setCreatedToken(res.token);
       setMsg(t("tokenCreated"));
     } catch (e) {
       setMsg(String(e));
+    }
+  };
+
+  const runUpdate = async (
+    id: string,
+    data: { name?: string; unlink?: boolean; soft_delete?: boolean },
+  ) => {
+    setBusyId(id);
+    try {
+      await api.adminUpdateDevice(id, data);
+      setRenameId(null);
+      load();
+    } catch (e) {
+      setMsg(String(e));
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -64,7 +86,7 @@ export default function AdminDevicesPage() {
           <h2 className="font-medium">{t("seedDevice")}</h2>
           <Input
             label={t("serial")}
-            placeholder="SN-2026-000001"
+            placeholder="SP0005C873"
             value={seedSerial}
             onChange={(e) => setSeedSerial(e.target.value)}
           />
@@ -74,13 +96,17 @@ export default function AdminDevicesPage() {
           <h2 className="font-medium">{t("createToken")}</h2>
           <Input
             label={t("serial")}
-            placeholder="SN-2026-000001 (optional)"
+            placeholder="SP0005C873 (optional)"
             value={tokenSerial}
             onChange={(e) => setTokenSerial(e.target.value)}
           />
-          <Button variant="secondary" onClick={handleToken}>{t("createToken")}</Button>
+          <Button variant="secondary" onClick={handleToken}>
+            {t("createToken")}
+          </Button>
           {createdToken && (
-            <p className="text-xs font-mono break-all bg-gray-100 p-2 rounded">{createdToken}</p>
+            <p className="text-xs font-mono break-all bg-gray-100 p-2 rounded">
+              {createdToken}
+            </p>
           )}
         </Card>
       </div>
@@ -107,16 +133,70 @@ export default function AdminDevicesPage() {
                 <th className="text-start p-3">Name</th>
                 <th className="text-start p-3">Household</th>
                 <th className="text-start p-3">State</th>
+                <th className="text-start p-3">{t("actions")}</th>
               </tr>
             </thead>
             <tbody>
               {devices.map((d) => (
                 <tr key={d.id} className="border-b last:border-0">
                   <td className="p-3 font-mono">{d.serial}</td>
-                  <td className="p-3">{d.name || "—"}</td>
+                  <td className="p-3">
+                    {renameId === d.id ? (
+                      <div className="flex gap-1">
+                        <input
+                          className="border rounded px-2 py-1 text-sm w-28"
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                        />
+                        <Button
+                          size="sm"
+                          loading={busyId === d.id}
+                          onClick={() =>
+                            runUpdate(d.id, { name: renameValue.trim() })
+                          }
+                        >
+                          {tc("rename")}
+                        </Button>
+                      </div>
+                    ) : (
+                      d.name || "—"
+                    )}
+                  </td>
                   <td className="p-3 text-xs">{d.household_id || "—"}</td>
                   <td className="p-3">
                     {d.state ? `${d.state.power} / ${d.state.connectivity}` : "—"}
+                  </td>
+                  <td className="p-3">
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setRenameId(d.id);
+                          setRenameValue(d.name || "");
+                        }}
+                      >
+                        {tc("rename")}
+                      </Button>
+                      {d.household_id && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={busyId === d.id}
+                          onClick={() => runUpdate(d.id, { unlink: true })}
+                        >
+                          {t("unlink")}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        loading={busyId === d.id}
+                        onClick={() => runUpdate(d.id, { soft_delete: true })}
+                      >
+                        {t("softDelete")}
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

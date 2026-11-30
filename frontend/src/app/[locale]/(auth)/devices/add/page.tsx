@@ -27,7 +27,6 @@ export default function AddDevicePage() {
   const [householdId, setHouseholdId] = useState("");
   const [newHousehold, setNewHousehold] = useState("");
   const [loading, setLoading] = useState(false);
-  const [localLoading, setLocalLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -46,19 +45,6 @@ export default function AddDevicePage() {
     if (s === "token") return t("stepToken");
     if (s === "link") return t("stepLink");
     return t("stepDone");
-  };
-
-  const handleLocalTest = async () => {
-    setLocalLoading(true);
-    setError("");
-    try {
-      await api.createLocalTestDevice({ name: t("title") });
-      router.push("/dashboard");
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail : t("registerFailed"));
-    } finally {
-      setLocalLoading(false);
-    }
   };
 
   const handleCreateToken = async () => {
@@ -257,19 +243,44 @@ export default function AddDevicePage() {
         )}
       </Card>
 
-      <p className="text-xs text-gray-400 text-center">
-        {t("wifiHint")}{" "}
-        <Link href="/guide" className="text-blue-600 hover:underline">
-          {t("setupGuide")}
-        </Link>
-      </p>
+      <Card className="flex flex-col gap-3 bg-slate-50 border-slate-200">
+        <p className="text-sm font-semibold text-gray-900">{t("wifiSetupTitle")}</p>
+        <p className="text-sm text-gray-600 leading-relaxed">{t("wifiSetupSteps")}</p>
+        <p className="text-xs text-gray-500">
+          {t("wifiHint")}{" "}
+          <Link href="/guide" className="text-blue-600 hover:underline">
+            {t("setupGuide")}
+          </Link>
+        </p>
+      </Card>
 
       <Card className="flex flex-col gap-3">
-        <p className="text-sm text-gray-700">{t("localTestHint")}</p>
-        <Button variant="secondary" loading={localLoading} onClick={handleLocalTest}>
-          {t("localTest")}
-        </Button>
+        <p className="text-sm font-semibold text-gray-900">{t("controlModesTitle")}</p>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-start gap-2">
+            <span className="shrink-0 mt-0.5 rounded bg-blue-100 text-blue-700 text-xs px-1.5 py-0.5 font-medium">1</span>
+            <div>
+              <p className="text-sm font-medium text-gray-800">{t("modeCloud")}</p>
+              <p className="text-xs text-gray-500">{t("modeCloudDesc")}</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="shrink-0 mt-0.5 rounded bg-green-100 text-green-700 text-xs px-1.5 py-0.5 font-medium">2</span>
+            <div>
+              <p className="text-sm font-medium text-gray-800">{t("modeLan")}</p>
+              <p className="text-xs text-gray-500">{t("modeLanDesc")}</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="shrink-0 mt-0.5 rounded bg-orange-100 text-orange-700 text-xs px-1.5 py-0.5 font-medium">3</span>
+            <div>
+              <p className="text-sm font-medium text-gray-800">{t("modeSoftAP")}</p>
+              <p className="text-xs text-gray-500">{t("modeSoftAPDesc")}</p>
+            </div>
+          </div>
+        </div>
       </Card>
+
     </div>
   );
 }

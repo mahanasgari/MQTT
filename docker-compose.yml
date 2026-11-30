@@ -30,10 +30,13 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        if [ ! -f /mosquitto/passwd/passwd ]; then
-          mosquitto_passwd -b -c /mosquitto/passwd/passwd smartplug-backend "$${MQTT_PASSWORD:-devpass}"
-        fi
+        mkdir -p /mosquitto/passwd /mosquitto/data
+        # Recreate passwd atomically so mosquitto always finds a readable file
+        rm -f /mosquitto/passwd/passwd
+        mosquitto_passwd -b -c /mosquitto/passwd/passwd smartplug-backend "$${MQTT_PASSWORD:-devpass}"
         mosquitto_passwd -b /mosquitto/passwd/passwd device "$${MQTT_DEVICE_PASSWORD:-devicepass}"
+        chown -R mosquitto:mosquitto /mosquitto/passwd /mosquitto/data || true
+        chmod 640 /mosquitto/passwd/passwd || true
         exec mosquitto -c /mosquitto/config/mosquitto.conf
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -h localhost -p 1883 -u smartplug-backend -P $${MQTT_PASSWORD:-devpass} -t '$$SYS/broker/version' -C 1 -W 3 || exit 1"]

@@ -864,6 +864,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get allDevices => 'همه دستگاه‌ها';
 
   @override
+  String get powerUnconfirmed => 'تغییر وضعیت برق تأیید نشد.';
+
+  @override
   String get controlFailedTips =>
       'کنترل ناموفق. امتحان کنید: SmartPlug-XXXX، همان وای‌فای خانه، یا اینترنت.';
 

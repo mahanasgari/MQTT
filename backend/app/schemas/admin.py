@@ -10,6 +10,8 @@ class AdminStatsResponse(BaseModel):
     devices: int
     devices_online: int
     devices_linked: int
+    shares: int
+    shares_pending: int
 
 
 class AdminUserResponse(BaseModel):
@@ -17,6 +19,7 @@ class AdminUserResponse(BaseModel):
     phone: str
     display_name: str | None
     is_platform_admin: bool
+    household_count: int = 0
     created_at: datetime
 
 
@@ -30,17 +33,43 @@ class AdminDeviceListResponse(BaseModel):
     total: int
 
 
+class AdminHouseholdMember(BaseModel):
+    user_id: uuid.UUID
+    phone: str
+    role: str
+
+
 class AdminHouseholdResponse(BaseModel):
     id: uuid.UUID
     name: str
     timezone: str
     member_count: int
     device_count: int
+    members: list[AdminHouseholdMember] = []
+    device_serials: list[str] = []
     created_at: datetime
 
 
 class AdminHouseholdListResponse(BaseModel):
     households: list[AdminHouseholdResponse]
+    total: int
+
+
+class AdminShareResponse(BaseModel):
+    id: uuid.UUID
+    granted_by: uuid.UUID
+    grantee_phone: str
+    grantee_user_id: uuid.UUID | None
+    scope: str
+    scope_id: uuid.UUID
+    permission: str
+    status: str
+    expires_at: datetime | None
+    created_at: datetime
+
+
+class AdminShareListResponse(BaseModel):
+    shares: list[AdminShareResponse]
     total: int
 
 

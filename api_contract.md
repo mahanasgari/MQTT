@@ -2,28 +2,34 @@
 
 Base URL: `https://api.example.com/v1`
 
-Auth header: `Authorization: Bearer <access_token>`
+Auth header: `Authorization: Bearer [REDACTED]
 
 ## 1. Authentication
 
 ### `POST /auth/send-otp`
-Send OTP to phone number.
+Send OTP to phone number. Phone may be `09xxxxxxxxx` or E.164 (`+98…`); server normalizes to E.164.
+
+`channel`: `bale` (Bale bot @aalebot) or `sms` (Melipayamak). Default `sms`.
 
 Request:
 ```json
-{ "phone": "+8613800138000" }
+{ "phone": "09xxxxxxxxx", "channel": "bale" }
 ```
 Response `200`:
 ```json
-{ "expires_in_seconds": 300, "retry_after_seconds": 60 }
+{ "expires_in_seconds": 300, "retry_after_seconds": 60, "channel": "bale" }
 ```
+
+Errors:
+- `400` — Bale chosen but phone not linked to the bot yet
+- `429` — retry too soon
 
 ### `POST /auth/verify-otp`
 Verify OTP and receive tokens.
 
 Request:
 ```json
-{ "phone": "+8613800138000", "code": "123456" }
+{ "phone": "09xxxxxxxxx", "code": "123456" }
 ```
 Response `200`:
 ```json
@@ -45,6 +51,15 @@ Response `200`:
 ```json
 { "access_token": "eyJ...", "expires_in": 3600 }
 ```
+
+### `POST /auth/admin-login`
+Platform admin username/password login (`ADMIN_USERNAME` / `ADMIN_PASSWORD` env). Issues the same JWT shape as OTP verify; user row is marked `is_platform_admin`.
+
+Request:
+```json
+{ "username": "admin", "password": "…" }
+```
+Response `200`: same as verify-otp tokens.
 
 ## 2. Households
 
@@ -112,6 +127,9 @@ Response `200`:
   "serial": "SP123456789",
   "name": "Living Room Plug",
   "household_id": "uuid",
+  "firmware_version": "1.0.0",
+  "lan_ip": "192.168.1.50",
+  "wifi_ssid": "HomeWifi",
   "state": {
     "power": "on",
     "connectivity": "online",
@@ -120,6 +138,10 @@ Response `200`:
   }
 }
 ```
+
+`lan_ip` / `wifi_ssid` come from device network telemetry (for app LAN HTTP control). Web uses cloud control only.
+
+Optional `role`: `view` | `control` | `admin` when access is via an accepted share (not household ownership). Owners/members omit `role` (null).
 
 ### `PATCH /devices/{id}`
 Update device name.
@@ -144,11 +166,11 @@ Request:
 ```json
 { "command": "power", "value": "on" }
 ```
-Response `202`:
+Response `200`:
 ```json
-{ "status": "accepted" }
+{ "status": "confirmed" }
 ```
-Backend publishes `cmnd/{serial}/power` → `on` via MQTT.
+For a physical plug, the backend publishes to `cmnd/{serial}/power` and waits up to six seconds for matching MQTT state telemetry. It returns `409` when a command is already pending, `502` when publishing fails, or `504` when the plug does not confirm. Clients should display the last confirmed state while waiting.
 
 ### `DELETE /devices/{id}`
 Unlink/remove device from household (device record persists).
@@ -292,7 +314,22 @@ When the device unexpectedly disconnects, Mosquitto publishes a retained empty m
 - Messages are processed asynchronously; database commit per message.
 - Unknown device serials are logged and skipped (device must be provisioned first).
 
-## 8. Error Responses
+## 8. Device local HTTP (SoftAP + LAN — no MQTT on customer LAN)
+
+Base URL: `http://192.168.4.1` (SoftAP) or `http://{lan_ip}` (STA).
+
+| Method | Path | Body / notes |
+|--------|------|----------------|
+| `GET` | `/v1/info` | `{ "serial", "fw", "mode": "ap"|"sta", "power", "mqtt", "ip" }` |
+| `GET` | `/v1/state` | `{ "power": "on"|"off" }` |
+| `POST` | `/v1/power` | `{ "power": "on"|"off" }` → apply relay |
+| `POST` | `/v1/setup` | `{ "ssid", "password", "serial", "pairing_token", "mqtt_host", "mqtt_port" }` SoftAP setup |
+
+Optional header: `X-Device-Token: <local_token>`.
+
+App control order: SoftAP → LAN → cloud REST. Customers never run a broker.
+
+## 9. Error Responses
 
 All errors follow RFC 7807:
 

@@ -13,31 +13,13 @@ import type { ShareResponse } from "@/types";
 export default function IncomingSharesPage() {
   const t = useTranslations("shares");
   const tc = useTranslations("common");
+
   const [shares, setShares] = useState<ShareResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionKey, setActionKey] = useState<string | null>(null);
 
-  const scopeLabel = useCallback(
-    (scope: string, scopeId: string): { text: string; href?: string } => {
-      const short = scopeId.length > 8 ? `${scopeId.slice(0, 8)}…` : scopeId;
-      const label = scope === "device" ? t("scopeDevice") : t("scopeHousehold");
-      if (scope === "device") {
-        return { text: `${label} · ${short}`, href: `/devices/${scopeId}` };
-      }
-      return { text: `${label} · ${short}` };
-    },
-    [t],
-  );
-
-  const statusLabel = (status: string) => {
-    if (status === "accepted") return t("statusAccepted");
-    if (status === "pending") return t("statusPending");
-    if (status === "declined") return t("statusDeclined");
-    return status;
-  };
-
-  const fetchShares = async () => {
+  const fetchShares = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
@@ -48,23 +30,53 @@ export default function IncomingSharesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     fetchShares();
-  }, []);
+  }, [fetchShares]);
 
-  const handleAction = async (shareId: string, status: "accepted" | "declined") => {
-    setActionLoading(shareId);
+  const handleAction = async (shareId: string, newStatus: "accepted" | "declined") => {
+    setActionKey(`${shareId}:${newStatus}`);
     setError("");
     try {
-      await api.updateShare(shareId, { status });
+      await api.updateShare(shareId, { status: newStatus });
       fetchShares();
     } catch (e) {
       setError(e instanceof ApiError ? e.detail : t("actionFailed"));
     } finally {
-      setActionLoading(null);
+      setActionKey(null);
     }
+  };
+
+  const scopeLabel = (scope: string) =>
+    scope === "device" ? t("scopeDevice") : t("scopeHousehold");
+
+  const permLabel = (p: string) => {
+    if (p === "view") return t("permView");
+    if (p === "control") return t("permControl");
+    if (p === "admin") return t("permAdmin");
+    return p;
+  };
+
+  const statusBadge = (status: string) => {
+    if (status === "accepted")
+      return (
+        <span className="inline-block rounded-full px-2 py-0.5 text-xs font-medium bg-green-50 text-green-700">
+          {t("statusAccepted")}
+        </span>
+      );
+    if (status === "declined")
+      return (
+        <span className="inline-block rounded-full px-2 py-0.5 text-xs font-medium bg-gray-50 text-gray-500">
+          {t("statusDeclined")}
+        </span>
+      );
+    return (
+      <span className="inline-block rounded-full px-2 py-0.5 text-xs font-medium bg-yellow-50 text-yellow-700">
+        {t("statusPending")}
+      </span>
+    );
   };
 
   return (
@@ -76,7 +88,7 @@ export default function IncomingSharesPage() {
         </Link>
       </div>
 
-      {error && <ErrorMessage message={error} />}
+      {error && <ErrorMessage message={error} onRetry={fetchShares} />}
 
       {loading ? (
         <div className="flex justify-center py-12">
@@ -87,77 +99,69 @@ export default function IncomingSharesPage() {
           <p className="text-gray-500 text-sm">{t("emptyIncoming")}</p>
           <p className="text-xs text-gray-400 mt-1">{t("emptyIncomingHint")}</p>
           <Link href="/dashboard">
-            <Button variant="secondary" className="mt-4">{t("goDashboard")}</Button>
+            <Button variant="secondary" className="mt-4">
+              {t("goDashboard")}
+            </Button>
           </Link>
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-gray-50 text-left">
-                <th className="px-4 py-3 font-medium text-gray-500">{t("item")}</th>
-                <th className="px-4 py-3 font-medium text-gray-500">{t("permission")}</th>
-                <th className="px-4 py-3 font-medium text-gray-500">{t("status")}</th>
-                <th className="px-4 py-3 font-medium text-gray-500">{t("actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shares.map((s) => {
-                const scope = scopeLabel(s.scope, s.scope_id);
-                return (
-                  <tr key={s.id} className="border-b last:border-0 hover:bg-gray-50">
-                    <td className="px-4 py-3 text-sm">
-                      {scope.href ? (
-                        <Link href={scope.href} className="text-blue-600 hover:underline">
-                          {scope.text}
-                        </Link>
-                      ) : (
-                        <span className="text-gray-600">{scope.text}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 capitalize">{s.permission}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
-                          s.status === "accepted"
-                            ? "bg-green-50 text-green-700"
-                            : s.status === "pending"
-                              ? "bg-yellow-50 text-yellow-700"
-                              : "bg-gray-50 text-gray-500"
-                        }`}
-                      >
-                        {statusLabel(s.status)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {s.status === "pending" ? (
-                        <div className="flex gap-2">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            loading={actionLoading === s.id}
-                            onClick={() => handleAction(s.id, "accepted")}
-                          >
-                            {t("accept")}
-                          </Button>
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            loading={actionLoading === s.id}
-                            onClick={() => handleAction(s.id, "declined")}
-                          >
-                            {t("decline")}
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-gray-400">{t("done")}</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="flex flex-col gap-3">
+          {shares.map((s) => (
+            <Card key={s.id} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-medium text-gray-900">
+                    {scopeLabel(s.scope)}
+                  </span>
+                  <span className="text-xs text-gray-500 font-mono">
+                    {s.scope_id.slice(0, 8)}…
+                  </span>
+                  <span className="inline-block rounded-full px-2 py-0.5 text-xs font-medium bg-blue-50 text-blue-700">
+                    {permLabel(s.permission)}
+                  </span>
+                  {statusBadge(s.status)}
+                </div>
+                <p className="text-xs text-gray-400">
+                  {new Date(s.created_at).toLocaleDateString()}
+                </p>
+              </div>
+
+              {s.status === "pending" && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    loading={actionKey === `${s.id}:accepted`}
+                    disabled={actionKey !== null}
+                    onClick={() => handleAction(s.id, "accepted")}
+                  >
+                    {t("accept")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={actionKey === `${s.id}:declined`}
+                    disabled={actionKey !== null}
+                    onClick={() => handleAction(s.id, "declined")}
+                  >
+                    {t("decline")}
+                  </Button>
+                </div>
+              )}
+              {s.status === "accepted" && (
+                <div className="shrink-0">
+                  {s.scope === "device" ? (
+                    <Link href={`/devices/${s.scope_id}`}>
+                      <Button size="sm" variant="ghost">{tc("done")}</Button>
+                    </Link>
+                  ) : (
+                    <Link href="/households">
+                      <Button size="sm" variant="ghost">{tc("done")}</Button>
+                    </Link>
+                  )}
+                </div>
+              )}
+            </Card>
+          ))}
         </div>
       )}
     </div>

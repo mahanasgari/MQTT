@@ -22,7 +22,7 @@ All design decisions are in these 4 files — read them before writing any code:
 - Share via phone number with permission levels (view/control/admin)
 
 ## Port mapping gotcha
-Docker Compose maps PostgreSQL to **port 5433** externally (5432 internal). The `.env` default and `DATABASE_URL` use `localhost:5433`. If you see connection errors, check this first.
+Docker Compose maps PostgreSQL to an external host port (5432 internal). If **5433** is already taken (e.g. another project), Compose may bind **5434** instead — check `docker port smartplug-db` and set `DATABASE_URL` accordingly (lab overnight used `localhost:5434`).
 
 ## Full stack Docker (repo root — recommended for MQTT testing)
 ```bash
@@ -85,7 +85,13 @@ flutter test             # run tests
 - `.env` file must exist in `mobile/` root (flutter_dotenv loads it). See `.env.example` for required vars.
 - WebSocket channel via `web_socket_channel` package.
 
-## MQTT topic structure
+## Control paths (commercial — no customer MQTT)
+- SoftAP HTTP → `http://192.168.4.1/v1/power` (phone on device Wi‑Fi)
+- LAN HTTP → `http://{lan_ip}/v1/power` (same home Wi‑Fi)
+- Cloud → App REST → seller MQTT → device
+Customers never run Mosquitto. Firmware: `firmware/smartplug_esp8266/`.
+
+## MQTT topic structure (seller broker only)
 ```
 # Device → Cloud
 tele/{serial}/state      — current state (power, connectivity)

@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/websocket_client.dart';
 import '../../core/storage/secure_storage.dart';
@@ -18,38 +18,35 @@ class WsConnectionState {
 class WsNotifier extends Notifier<WsConnectionState> {
   WebSocketClient? _client;
   StreamSubscription<WsMessage>? _subscription;
+  StreamSubscription<bool>? _connectionSubscription;
 
   @override
   WsConnectionState build() {
     ref.onDispose(() {
       _subscription?.cancel();
+      _connectionSubscription?.cancel();
       _client?.dispose();
     });
     return const WsConnectionState();
   }
 
   Future<void> connect() async {
-    final token = await SecureStorage.accessToken;
-    if (token == null) return;
-
-    // H2-07: keep prior subscriptions across reconnect.
-    final priorSubs = state.subscribedDeviceIds;
-
-    _subscription?.cancel();
-    _client?.dispose();
-    _client = WebSocketClient();
-    await _client!.connect(token);
-
-    _subscription = _client!.messages.listen(_handleMessage);
-
-    state = WsConnectionState(
-      isConnected: true,
-      subscribedDeviceIds: priorSubs,
-    );
-
-    if (priorSubs.isNotEmpty) {
-      _client!.subscribe(priorSubs);
-    }
+    if (_client != null) return;
+    final client = WebSocketClient();
+    _client = client;
+    _subscription = client.messages.listen(_handleMessage);
+    _connectionSubscription = client.connection.listen((connected) {
+      state = WsConnectionState(
+        isConnected: connected,
+        subscribedDeviceIds: state.subscribedDeviceIds,
+      );
+      if (connected) {
+        unawaited(ref.read(deviceListProvider.notifier).refresh());
+        unawaited(ref.read(deviceDetailProvider.notifier).refresh());
+      }
+    });
+    client.subscribe(state.subscribedDeviceIds);
+    await client.connect(() => SecureStorage.accessToken);
   }
 
   void subscribeToDevice(String deviceId) {
@@ -87,7 +84,8 @@ class WsNotifier extends Notifier<WsConnectionState> {
   }
 
   void _handleMessage(WsMessage msg) {
-    if (msg.type == 'state_update' && msg.deviceId != null && msg.data != null) {
+    if ((msg.type == 'state_update' || msg.type == 'connectivity_change') &&
+        msg.deviceId != null && msg.data != null) {
       ref.read(deviceListProvider.notifier).applyLiveUpdate(
             msg.deviceId!,
             msg.data!,
@@ -99,8 +97,10 @@ class WsNotifier extends Notifier<WsConnectionState> {
   }
 
   Future<void> disconnect() async {
-    await _client?.disconnect();
-    _subscription?.cancel();
+    await _subscription?.cancel();
+    await _connectionSubscription?.cancel();
+    _connectionSubscription = null;
+    _client?.dispose();
     _subscription = null;
     _client = null;
     state = const WsConnectionState();

@@ -1,3 +1,4 @@
+import '../../data/models/api_error.dart';
 import '../constants/device_endpoints.dart';
 import '../storage/secure_storage.dart';
 import '../../data/models/control_path.dart';
@@ -78,6 +79,12 @@ class ControlPathResolver {
           await SecureStorage.saveLastControlPath(serial, 'cloud');
           return ControlResult(path: ControlPath.cloud, power: power);
         }
+      } on ApiError catch (error) {
+        if (path == ControlPath.cloud && error.statusCode != 502 &&
+            error.statusCode != 0) {
+          rethrow;
+        }
+        lastError = error;
       } catch (e) {
         lastError = e;
       }

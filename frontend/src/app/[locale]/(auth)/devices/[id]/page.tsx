@@ -26,7 +26,6 @@ export default function DeviceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [renaming, setRenaming] = useState(false);
-  const [simulating, setSimulating] = useState(false);
   const [newName, setNewName] = useState("");
 
   const { connected, states } = useDeviceWebSocket([deviceId]);
@@ -60,34 +59,6 @@ export default function DeviceDetailPage() {
     if (deviceId) fetchDevice();
   }, [deviceId, fetchDevice]);
 
-  const handleSimulate = async (connectivity: "online" | "offline") => {
-    setSimulating(true);
-    setError("");
-    try {
-      const updated = await api.simulateDevice(deviceId, {
-        connectivity,
-        power: power === "on" ? "on" : "off",
-      });
-      setDevice(updated);
-      if (updated.state) {
-        setFullState((prev) =>
-          prev
-            ? {
-                ...prev,
-                power: updated.state!.power,
-                connectivity: updated.state!.connectivity,
-                last_seen_at: updated.state!.last_seen_at,
-              }
-            : prev,
-        );
-      }
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail : t("simulateFailed"));
-    } finally {
-      setSimulating(false);
-    }
-  };
-
   const handleRename = async () => {
     if (!newName.trim()) return;
     setRenaming(true);
@@ -100,6 +71,12 @@ export default function DeviceDetailPage() {
       setRenaming(false);
     }
   };
+
+  const wsNetwork = states[deviceId] as
+    | { lan_ip?: string; wifi_ssid?: string }
+    | undefined;
+  const lanIp = device?.lan_ip ?? wsNetwork?.lan_ip;
+  const wifiSsid = device?.wifi_ssid ?? wsNetwork?.wifi_ssid;
 
   const connectedState = liveConnectivity || device?.state?.connectivity || "offline";
   const power = livePower || fullState?.power || device?.state?.power || "off";
@@ -144,16 +121,34 @@ export default function DeviceDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2 flex flex-col gap-6">
-          <div className="flex items-center justify-center py-4">
-            <PowerToggle
-              deviceId={deviceId}
-              currentPower={power}
-              onToggle={(newPower) => {
-                setFullState((prev) =>
-                  prev ? { ...prev, power: newPower } : prev,
-                );
-              }}
-            />
+          <div className="flex flex-col items-center justify-center gap-2 py-4">
+            {device.role === "view" ? (
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-28 h-28 rounded-full bg-gray-100 flex items-center justify-center">
+                  <span className="text-gray-400 text-sm font-medium">{t("viewOnly")}</span>
+                </div>
+                <p className="text-xs text-gray-400 text-center max-w-xs">{t("viewOnlyHint")}</p>
+              </div>
+            ) : (
+              <PowerToggle
+                deviceId={deviceId}
+                currentPower={power}
+                onToggle={(newPower) => {
+                  setFullState((prev) =>
+                    prev ? { ...prev, power: newPower } : prev,
+                  );
+                }}
+              />
+            )}
+            <p className="text-xs text-gray-400 text-center max-w-xs">
+              {t("cloudControlNote")}
+            </p>
+            {lanIp && (
+              <p className="text-xs text-gray-500 font-mono">
+                LAN {lanIp}
+                {wifiSsid ? ` · ${wifiSsid}` : ""}
+              </p>
+            )}
           </div>
 
           {voltage !== null && voltage !== undefined && (
@@ -187,27 +182,6 @@ export default function DeviceDetailPage() {
         </Card>
 
         <div className="flex flex-col gap-4">
-          <Card>
-            <h3 className="text-sm font-medium text-gray-900 mb-2">{t("simulateOnline")}</h3>
-            <p className="text-xs text-gray-500 mb-3">{t("localTestHint")}</p>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                loading={simulating}
-                onClick={() => handleSimulate("online")}
-              >
-                {t("simulateOnline")}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={simulating}
-                onClick={() => handleSimulate("offline")}
-              >
-                {t("simulateOffline")}
-              </Button>
-            </div>
-          </Card>
           <Card>
             <h3 className="text-sm font-medium text-gray-900 mb-3">{t("settings")}</h3>
             <div className="flex flex-col gap-3">

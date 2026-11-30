@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { api } from "@/lib/api";
 
@@ -11,26 +12,27 @@ interface PowerToggleProps {
 
 export function PowerToggle({ deviceId, currentPower, onToggle }: PowerToggleProps) {
   const [loading, setLoading] = useState(false);
-  const [localPower, setLocalPower] = useState(currentPower);
-  const power = localPower || currentPower;
-  const isOn = power === "on";
+  const [failed, setFailed] = useState(false);
+  const t = useTranslations("deviceDetail");
+  const isOn = currentPower === "on";
 
   const handleToggle = async () => {
     const next = isOn ? "off" : "on";
     setLoading(true);
+    setFailed(false);
     try {
       await api.controlDevice(deviceId, { command: "power", value: next });
-      setLocalPower(next);
       onToggle?.(next);
-    } catch (e) {
-      console.error("Toggle failed", e);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <button
+    <>
+    <button aria-busy={loading}
       onClick={handleToggle}
       disabled={loading}
       className={`relative w-28 h-28 rounded-full flex items-center justify-center text-lg font-semibold transition-all shadow-lg ${
@@ -59,5 +61,7 @@ export function PowerToggle({ deviceId, currentPower, onToggle }: PowerTogglePro
         <span>{isOn ? "ON" : "OFF"}</span>
       )}
     </button>
+    {failed && <p role="alert">{t("powerUnconfirmed")}</p>}
+    </>
   );
 }

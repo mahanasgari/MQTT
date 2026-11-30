@@ -9,6 +9,7 @@ from app.models.pairing_token import PairingToken
 from app.models.device_network_config import DeviceNetworkConfig
 from app.models.automation_rule import AutomationRule
 from app.models.schedule import Schedule
+from app.models.bale_chat_link import BaleChatLink
 
 __all__ = [
     "Base",
@@ -24,4 +25,5 @@ __all__ = [
     "DeviceNetworkConfig",
     "AutomationRule",
     "Schedule",
+    "BaleChatLink",
 ]

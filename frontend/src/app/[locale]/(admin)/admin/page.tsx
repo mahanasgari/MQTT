@@ -34,12 +34,14 @@ export default function AdminDashboardPage() {
     { label: t("totalDevices"), value: stats!.devices },
     { label: t("onlineDevices"), value: stats!.devices_online },
     { label: t("linkedDevices"), value: stats!.devices_linked },
+    { label: t("totalShares"), value: stats!.shares },
+    { label: t("pendingShares"), value: stats!.shares_pending },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-xl font-semibold">{t("stats")}</h1>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
         {cards.map((c) => (
           <Card key={c.label} className="text-center">
             <p className="text-xs text-gray-500">{c.label}</p>

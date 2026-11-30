@@ -1,3 +1,4 @@
 # Local environment (Docker Compose + secrets)
 .env
 .env.local
+firmware/**/seller_defaults.h

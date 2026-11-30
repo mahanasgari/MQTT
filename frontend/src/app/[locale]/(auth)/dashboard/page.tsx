@@ -43,11 +43,13 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
-  const [creatingLocal, setCreatingLocal] = useState(false);
   const [newName, setNewName] = useState("");
   const [recentEvents, setRecentEvents] = useState<EnrichedEvent[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // household rename
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
 
   const deviceIds = devices.map((d) => d.id);
   const { connected, states } = useDeviceWebSocket(deviceIds);
@@ -131,37 +133,11 @@ export default function DashboardPage() {
 
   const handleToggle = useCallback(
     async (deviceId: string, newPower: string) => {
-      setDevices((prev) =>
-        prev.map((d) =>
-          d.id === deviceId && d.state
-            ? { ...d, state: { ...d.state, power: newPower } }
-            : d,
-        ),
-      );
-      try {
-        await api.controlDevice(deviceId, { command: "power", value: newPower });
-      } catch {
-        fetchData();
-      }
+      await api.controlDevice(deviceId, { command: "power", value: newPower });
+      await fetchData();
     },
     [fetchData],
   );
-
-  const handleCreateLocalTest = async () => {
-    setCreatingLocal(true);
-    setError("");
-    try {
-      await api.createLocalTestDevice({
-        name: t("localTestDevice"),
-        household_id: selectedHousehold,
-      });
-      await fetchData();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail : te("loadFailed"));
-    } finally {
-      setCreatingLocal(false);
-    }
-  };
 
   const handleCreateHousehold = async () => {
     if (!newName.trim()) return;
@@ -172,6 +148,22 @@ export default function DashboardPage() {
       fetchData();
     } catch (e) {
       setError(e instanceof ApiError ? e.detail : t("createFailed"));
+    }
+  };
+
+  const startRename = (h: HouseholdResponse) => {
+    setRenamingId(h.id);
+    setRenameValue(h.name);
+  };
+
+  const handleRenameHousehold = async () => {
+    if (!renamingId || !renameValue.trim()) return;
+    try {
+      await api.updateHousehold(renamingId, { name: renameValue.trim() });
+      setRenamingId(null);
+      fetchData();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.detail : t("renameFailed"));
     }
   };
 
@@ -216,24 +208,46 @@ export default function DashboardPage() {
       </div>
 
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <HouseholdSelector
             selectedId={selectedHousehold}
-            onChange={setSelectedHousehold}
+            onChange={(id) => { setSelectedHousehold(id); setRenamingId(null); }}
           />
+          {selectedHousehold && (
+            <>
+              {renamingId === selectedHousehold ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleRenameHousehold()}
+                    className="rounded border border-gray-300 px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-blue-500/40"
+                    autoFocus
+                  />
+                  <Button size="sm" onClick={handleRenameHousehold}>{tc("rename")}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setRenamingId(null)}>{tc("cancel")}</Button>
+                </div>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const h = households.find((hh) => hh.id === selectedHousehold);
+                    if (h) startRename(h);
+                  }}
+                >
+                  ✏️ {tc("rename")}
+                </Button>
+              )}
+              <Link href={`/shares?household_id=${selectedHousehold}`}>
+                <Button size="sm" variant="secondary">{t("shareHousehold")}</Button>
+              </Link>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => setShowCreate(!showCreate)}>
             {showCreate ? tc("cancel") : t("addHousehold")}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={creatingLocal}
-            onClick={handleCreateLocalTest}
-            title={t("localTestHint")}
-          >
-            {t("localTestDevice")}
           </Button>
           <Link href="/devices">
             <Button variant="ghost" size="sm">{t("allDevices")}</Button>
@@ -265,23 +279,31 @@ export default function DashboardPage() {
         </div>
       ) : devices.length === 0 ? (
         <Card className="text-center py-12">
-          <p className="text-gray-500">{t("noDevices")}</p>
-          <p className="text-sm text-gray-400 mt-1">{t("noDevicesHint")}</p>
-          <Link href="/devices/add">
-            <Button className="mt-4">{t("addDevice")}</Button>
-          </Link>
-          <Button
-            variant="secondary"
-            className="mt-3"
-            loading={creatingLocal}
-            onClick={handleCreateLocalTest}
-          >
-            {t("localTestDevice")}
-          </Button>
-          <p className="text-xs text-gray-400 mt-2">{t("localTestHint")}</p>
-          <Link href="/guide" className="block mt-3 text-sm text-blue-600 hover:underline">
-            {t("readGuide")}
-          </Link>
+          {selectedHousehold ? (
+            <>
+              <p className="text-gray-500">{t("noDevicesInHousehold")}</p>
+              <p className="text-sm text-gray-400 mt-1">{t("noDevicesInHouseholdHint")}</p>
+              <div className="flex gap-2 justify-center mt-4">
+                <Link href="/devices/add">
+                  <Button>{t("addDevice")}</Button>
+                </Link>
+                <Button variant="secondary" onClick={() => setSelectedHousehold(undefined)}>
+                  {t("showAll")}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-gray-500">{t("noDevices")}</p>
+              <p className="text-sm text-gray-400 mt-1">{t("noDevicesHint")}</p>
+              <Link href="/devices/add">
+                <Button className="mt-4">{t("addDevice")}</Button>
+              </Link>
+              <Link href="/guide" className="block mt-3 text-sm text-blue-600 hover:underline">
+                {t("readGuide")}
+              </Link>
+            </>
+          )}
         </Card>
       ) : (
         <section>
@@ -300,6 +322,7 @@ export default function DashboardPage() {
                 device={d}
                 wsState={states[d.id] || null}
                 onToggle={handleToggle}
+                viewOnly={d.role === "view"}
               />
             ))}
           </div>

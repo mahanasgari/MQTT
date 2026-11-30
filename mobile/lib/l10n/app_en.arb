@@ -310,6 +310,7 @@
   "deviceSearchEmpty": "No devices match your search",
   "noDevicesOfflineHint": "Last saved list. Reconnect to refresh. Home Wi‑Fi or plug-hotspot control still works on the same network.",
   "allDevices": "All devices",
+  "powerUnconfirmed": "Could not confirm power change.",
   "controlFailedTips": "Control failed. Try: join SmartPlug-XXXX, same home Wi‑Fi, or check your internet.",
   "offlineControlHintHotspot": "Plug is offline. Join SmartPlug-XXXX (plug hotspot) or the same home Wi‑Fi, then retry.",
   "offlineControlHintHomeWifi": "Plug is offline. Stay on the same home Wi‑Fi as the plug, then retry. If the password changed, use Change Wi‑Fi.",

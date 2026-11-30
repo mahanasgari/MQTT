@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
 import { StateBadge } from "./StateBadge";
@@ -9,6 +10,8 @@ interface DashboardDeviceCardProps {
   device: DeviceResponse;
   wsState?: Record<string, unknown> | null;
   onToggle: (deviceId: string, newPower: string) => Promise<void>;
+  /** When true the power toggle is hidden (view-only permission). */
+  viewOnly?: boolean;
 }
 
 function relativeTime(iso: string): string {
@@ -27,8 +30,11 @@ export function DashboardDeviceCard({
   device,
   wsState,
   onToggle,
+  viewOnly = false,
 }: DashboardDeviceCardProps) {
   const [toggling, setToggling] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const t = useTranslations("deviceDetail");
 
   const connectivity =
     (wsState?.connectivity as string) || device.state?.connectivity || "offline";
@@ -41,8 +47,11 @@ export function DashboardDeviceCard({
     e.stopPropagation();
     const next = power === "on" ? "off" : "on";
     setToggling(true);
+    setFailed(false);
     try {
       await onToggle(device.id, next);
+    } catch {
+      setFailed(true);
     } finally {
       setToggling(false);
     }
@@ -64,21 +73,25 @@ export function DashboardDeviceCard({
         </div>
 
         <div className="flex items-center justify-between mt-1">
-          <button
-            onClick={handleToggle}
-            disabled={toggling}
-            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
-              power === "on"
-                ? "bg-yellow-400"
-                : "bg-gray-200"
-            } ${toggling ? "opacity-60" : ""}`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition-transform ${
-                power === "on" ? "translate-x-6" : "translate-x-1"
-              }`}
-            />
-          </button>
+          {viewOnly ? (
+            <span className="text-xs text-gray-400 italic">view only</span>
+          ) : (
+            <button
+              onClick={handleToggle}
+              disabled={toggling}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+                power === "on"
+                  ? "bg-yellow-400"
+                  : "bg-gray-200"
+              } ${toggling ? "opacity-60" : ""}`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition-transform ${
+                  power === "on" ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          )}
 
           <span
             className={`text-xs font-medium ${
@@ -88,6 +101,8 @@ export function DashboardDeviceCard({
             {toggling ? "..." : power === "on" ? "ON" : "OFF"}
           </span>
         </div>
+
+        {failed && <p role="alert" className="text-xs text-red-700">{t("powerUnconfirmed")}</p>}
 
         {lastChanged && (
           <p className="text-xs text-gray-400 mt-0.5">

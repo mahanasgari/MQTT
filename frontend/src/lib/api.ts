@@ -4,6 +4,7 @@ import type {
   VerifyOtpRequest,
   TokenResponse,
   RefreshTokenRequest,
+  AdminPasswordLoginRequest,
   HouseholdCreate,
   HouseholdListResponse,
   HouseholdResponse,
@@ -130,6 +131,9 @@ export const api = {
   refresh(data: RefreshTokenRequest) {
     return api.post<TokenResponse>("/auth/refresh", data, true);
   },
+  adminLogin(data: AdminPasswordLoginRequest) {
+    return api.post<TokenResponse>("/auth/admin-login", data, true);
+  },
 
   // ---- Households ----
   listHouseholds() {
@@ -165,8 +169,12 @@ export const api = {
   updateDevice(id: string, data: DeviceUpdate) {
     return api.patch<StatusResponse>(`/devices/${id}`, data);
   },
-  controlDevice(id: string, data: DeviceControlRequest) {
-    return api.patch<StatusResponse>(`/devices/${id}/control`, data);
+  async controlDevice(id: string, data: DeviceControlRequest) {
+    const response = await api.patch<StatusResponse>(`/devices/${id}/control`, data);
+    if (response.status !== "confirmed") {
+      throw new ApiError(504, "Plug did not confirm power change");
+    }
+    return response;
   },
   simulateDevice(id: string, data: DeviceSimulateRequest) {
     return api.post<DeviceResponse>(`/devices/${id}/simulate`, data);
@@ -243,6 +251,17 @@ export const api = {
     if (params?.offset) qs.set("offset", String(params.offset));
     const q = qs.toString();
     return api.get<import("@/types").AdminEventListResponse>(`/admin/events${q ? `?${q}` : ""}`);
+  },
+  adminListShares(params?: { status?: string; limit?: number; offset?: number }) {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    const q = qs.toString();
+    return api.get<import("@/types").AdminShareListResponse>(`/admin/shares${q ? `?${q}` : ""}`);
+  },
+  adminRevokeShare(id: string) {
+    return api.del<void>(`/admin/shares/${id}`);
   },
 
   // ---- Shares ----

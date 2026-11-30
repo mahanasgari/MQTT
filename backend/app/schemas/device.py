@@ -30,8 +30,13 @@ class DeviceResponse(BaseModel):
     name: str | None = None
     household_id: uuid.UUID | None = None
     firmware_version: str | None = None
+    lan_ip: str | None = None
+    wifi_ssid: str | None = None
     state: DeviceStateResponse | None = None
     created_at: datetime
+    # Effective permission for the current user: view|control|admin.
+    # null when not requested / unknown.
+    role: str | None = None
 
     model_config = {"from_attributes": True}
 

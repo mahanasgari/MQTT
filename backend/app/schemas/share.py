@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ShareCreate(BaseModel):
@@ -8,6 +8,8 @@ class ShareCreate(BaseModel):
     scope: str
     scope_id: uuid.UUID
     permission: str
+    # Optional TTL from now (hours). Null = never expires.
+    expires_in_hours: int | None = Field(default=None, ge=1, le=24 * 365)
 
 
 class ShareResponse(BaseModel):
@@ -18,6 +20,7 @@ class ShareResponse(BaseModel):
     permission: str
     status: str
     created_at: datetime
+    expires_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 

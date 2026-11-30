@@ -13,6 +13,51 @@ from app.models.device_network_config import DeviceNetworkConfig
 
 logger = logging.getLogger(__name__)
 
+_SKIP_IPS = frozenset({"", "0.0.0.0", "0:0:0:0:0:0:0:0"})
+
+
+def normalize_network_telemetry(data: dict) -> dict:
+    """Map MQTT / state field aliases to ``device_network_config`` keys."""
+    out: dict = {}
+    ip = data.get("ip") or data.get("lan_ip") or data.get("ip_address")
+    if ip is not None:
+        ip_str = str(ip).strip()
+        if ip_str.lower() not in _SKIP_IPS:
+            out["ip"] = ip_str
+    mac = data.get("mac") or data.get("mac_address")
+    if mac is not None:
+        mac_str = str(mac).strip()
+        if mac_str:
+            out["mac"] = mac_str
+    ssid = data.get("wifi_ssid") or data.get("ssid")
+    if ssid is not None:
+        ssid_str = str(ssid).strip()
+        if ssid_str:
+            out["wifi_ssid"] = ssid_str
+    rssi = data.get("rssi")
+    if rssi is None:
+        rssi = data.get("wifi_rssi")
+    if rssi is not None:
+        try:
+            out["rssi"] = int(rssi)
+        except (TypeError, ValueError):
+            pass
+    fw = data.get("firmware_version") or data.get("fw")
+    if fw is not None:
+        fw_str = str(fw).strip()
+        if fw_str:
+            out["firmware_version"] = fw_str
+    return out
+
+
+def availability_status(data: dict) -> str:
+    raw = data.get("status")
+    if raw is None:
+        raw = data.get("connectivity")
+    if raw in ("online", "offline"):
+        return raw
+    return "online"
+
 
 async def get_device_by_serial(db: AsyncSession, serial: str) -> Device | None:
     result = await db.execute(select(Device).where(Device.serial == serial))
@@ -71,7 +116,11 @@ async def create_device_event(
 
 async def upsert_device_network(
     db: AsyncSession, device_id: uuid.UUID, data: dict
-) -> DeviceNetworkConfig:
+) -> DeviceNetworkConfig | None:
+    fields = normalize_network_telemetry(data)
+    if not fields:
+        return None
+
     result = await db.execute(
         select(DeviceNetworkConfig).where(DeviceNetworkConfig.device_id == device_id)
     )
@@ -80,16 +129,16 @@ async def upsert_device_network(
         config = DeviceNetworkConfig(device_id=device_id)
         db.add(config)
 
-    if "ip" in data:
-        config.ip_address = data["ip"]
-    if "mac" in data:
-        config.mac_address = data["mac"]
-    if "wifi_ssid" in data:
-        config.wifi_ssid = data["wifi_ssid"]
-    if "rssi" in data:
-        config.wifi_rssi = int(data["rssi"])
-    if "firmware_version" in data:
-        config.firmware_version = data["firmware_version"]
+    if "ip" in fields:
+        config.ip_address = fields["ip"]
+    if "mac" in fields:
+        config.mac_address = fields["mac"]
+    if "wifi_ssid" in fields:
+        config.wifi_ssid = fields["wifi_ssid"]
+    if "rssi" in fields:
+        config.wifi_rssi = fields["rssi"]
+    if "firmware_version" in fields:
+        config.firmware_version = fields["firmware_version"]
 
     config.last_seen_at = datetime.now(timezone.utc)
     return config
@@ -105,6 +154,7 @@ async def handle_state_message(db: AsyncSession, serial: str, data: dict) -> uui
     prev_power = existing.power if existing else None
 
     state = await update_device_state(db, device.id, data)
+    await upsert_device_network(db, device.id, data)
 
     if prev_power is not None and state.power != prev_power:
         await create_device_event(
@@ -148,6 +198,7 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
         await update_device_state(db, device.id, {"power": power_val})
     elif event_type == "device_online":
         await update_device_state(db, device.id, {"connectivity": "online"})
+        await upsert_device_network(db, device.id, data)
     elif event_type == "device_offline":
         await update_device_state(db, device.id, {"connectivity": "offline"})
 
@@ -160,7 +211,7 @@ async def handle_availability_message(db: AsyncSession, serial: str, data: dict)
         logger.warning("Availability from unknown device serial=%s", serial)
         return None
 
-    status = data.get("status", "online")
+    status = availability_status(data)
     await update_device_state(db, device.id, {"connectivity": status})
     await upsert_device_network(db, device.id, data)
 
@@ -169,7 +220,11 @@ async def handle_availability_message(db: AsyncSession, serial: str, data: dict)
         device_id=device.id,
         event_type=f"device_{status}",
         initiator="device",
-        payload={k: v for k, v in data.items() if k != "status"},
+        payload={
+            k: v
+            for k, v in data.items()
+            if k not in ("status", "connectivity")
+        },
     )
 
     return device.id

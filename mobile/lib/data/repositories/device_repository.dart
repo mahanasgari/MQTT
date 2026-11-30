@@ -1,4 +1,5 @@
 import '../models/device_models.dart';
+import '../models/api_error.dart';
 import '../../core/network/api_client.dart';
 
 class DeviceRepository {
@@ -26,10 +27,13 @@ class DeviceRepository {
   }
 
   Future<void> control(String id, String command, String value) async {
-    await _api.patch<dynamic>(
+    final response = await _api.patch<Map<String, dynamic>>(
       '/devices/$id/control',
       body: DeviceControlRequest(command: command, value: value).toJson(),
     );
+    if (response['status'] != 'confirmed') {
+      throw const ApiError(504, 'Plug did not confirm power change');
+    }
   }
 
   Future<void> delete(String id) async {

@@ -1,0 +1,82 @@
+# Full stack on mqtt-server; host Mosquitto on :1883
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-smartplug}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smartplug}
+      POSTGRES_DB: ${POSTGRES_DB:-smartplug}
+    volumes:
+      - smartplug_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smartplug}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: mqtt-mobile-web-api:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-smartplug}:${POSTGRES_PASSWORD:-smartplug}@db:5432/${POSTGRES_DB:-smartplug}
+      MQTT_BROKER_HOST: host.docker.internal
+      MQTT_BROKER_PORT: 1883
+      MQTT_USERNAME: ${MQTT_USERNAME:-smartplug-backend}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+      MQTT_CLIENT_ID: smartplug-backend-aale
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      SMS_PROVIDER: ${SMS_PROVIDER:-log}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      SECRET_KEY: ${SECRET_KEY:-${JWT_SECRET:-change-me}}
+      BALE_BOT_TOKEN: ${BALE_BOT_TOKEN:-}
+      BALE_BOT_USERNAME: ${BALE_BOT_USERNAME:-aalebot}
+      MELIPAYAMAK_API_KEY: ${MELIPAYAMAK_API_KEY:-}
+      MELIPAYAMAK_USERNAME: ${MELIPAYAMAK_USERNAME:-}
+      MELIPAYAMAK_FROM: ${MELIPAYAMAK_FROM:-}
+      MELIPAYAMAK_BODY_ID: ${MELIPAYAMAK_BODY_ID:-}
+      MELIPAYAMAK_USE_CONSOLE: ${MELIPAYAMAK_USE_CONSOLE:-true}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_PHONE: ${ADMIN_PHONE:-+989000000000}
+      PLATFORM_ADMIN_PHONES: ${PLATFORM_ADMIN_PHONES:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend/docker-entrypoint.sh:/app/docker-entrypoint.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/app/docker-entrypoint.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+
+  web:
+    image: mqtt-mobile-web-web:latest
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "9080:80"
+      - "80:80"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+volumes:
+  smartplug_pgdata:

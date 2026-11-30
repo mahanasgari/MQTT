@@ -1,0 +1,8 @@
+/* Copy to seller_defaults.h (gitignored) before flash.
+ * Seller MQTT only — customers never run a local broker. */
+#pragma once
+
+#define SELLER_MQTT_HOST "socket.aale.ir"
+#define SELLER_MQTT_PORT 1883
+#define SELLER_MQTT_USER "smartplug-device"
+#define SELLER_MQTT_PASS "change-me-device-pass"

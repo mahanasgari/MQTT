@@ -1,10 +1,14 @@
 // --------------- Auth ---------------
+export type OtpChannel = "bale" | "sms";
+
 export interface SendOtpRequest {
   phone: string;
+  channel?: OtpChannel;
 }
 export interface SendOtpResponse {
   expires_in_seconds: number;
   retry_after_seconds: number;
+  channel?: OtpChannel;
 }
 export interface VerifyOtpRequest {
   phone: string;
@@ -17,6 +21,10 @@ export interface TokenResponse {
 }
 export interface RefreshTokenRequest {
   refresh_token: string;
+}
+export interface AdminPasswordLoginRequest {
+  username: string;
+  password: string;
 }
 
 // --------------- Households ---------------
@@ -58,8 +66,14 @@ export interface DeviceResponse {
   name: string | null;
   household_id: string | null;
   firmware_version: string | null;
+  /** LAN IP for phone local HTTP control; web stays cloud-only. */
+  lan_ip: string | null;
+  wifi_ssid: string | null;
   state: DeviceStateResponse | null;
   created_at: string;
+  /** Effective share permission when access is via share (not household ownership).
+   *  null/undefined when the user owns the device via household membership. */
+  role?: "view" | "control" | "admin" | null;
 }
 export interface DeviceListResponse {
   devices: DeviceResponse[];
@@ -167,12 +181,15 @@ export interface AdminStatsResponse {
   devices: number;
   devices_online: number;
   devices_linked: number;
+  shares: number;
+  shares_pending: number;
 }
 export interface AdminUserResponse {
   id: string;
   phone: string;
   display_name: string | null;
   is_platform_admin: boolean;
+  household_count: number;
   created_at: string;
 }
 export interface AdminUserListResponse {
@@ -183,16 +200,39 @@ export interface AdminDeviceListResponse {
   devices: DeviceResponse[];
   total: number;
 }
+export interface AdminHouseholdMember {
+  user_id: string;
+  phone: string;
+  role: string;
+}
 export interface AdminHouseholdResponse {
   id: string;
   name: string;
   timezone: string;
   member_count: number;
   device_count: number;
+  members: AdminHouseholdMember[];
+  device_serials: string[];
   created_at: string;
 }
 export interface AdminHouseholdListResponse {
   households: AdminHouseholdResponse[];
+  total: number;
+}
+export interface AdminShareResponse {
+  id: string;
+  granted_by: string;
+  grantee_phone: string;
+  grantee_user_id: string | null;
+  scope: string;
+  scope_id: string;
+  permission: string;
+  status: string;
+  expires_at: string | null;
+  created_at: string;
+}
+export interface AdminShareListResponse {
+  shares: AdminShareResponse[];
   total: number;
 }
 export interface AdminDeviceCreateRequest {

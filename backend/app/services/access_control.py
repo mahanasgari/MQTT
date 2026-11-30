@@ -1,6 +1,7 @@
 import uuid
 import logging
-from sqlalchemy import select, or_
+from datetime import datetime, timezone
+from sqlalchemy import select, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.user import User
@@ -12,6 +13,15 @@ logger = logging.getLogger(__name__)
 
 PERMISSION_ORDER = {"view": 0, "control": 1, "admin": 2}
 ROLE_ORDER = {"member": 1, "admin": 2}
+
+
+def _share_not_expired_clause():
+    """Accepted shares with null expires_at, or expires_at in the future."""
+    now = datetime.now(timezone.utc)
+    return or_(
+        SharePermission.expires_at.is_(None),
+        SharePermission.expires_at > now,
+    )
 
 
 def _sufficient(current: str | None, required: str) -> bool:
@@ -33,17 +43,28 @@ async def get_household_role(db: AsyncSession, user_id: uuid.UUID, household_id:
 async def get_device_shares(
     db: AsyncSession, user_id: uuid.UUID, device: Device
 ) -> list[str]:
+    # Match (scope=device AND scope_id=device.id) OR
+    # (scope=household AND scope_id=device.household_id). Flat OR was wrong.
+    scope_filters = [
+        and_(
+            SharePermission.scope == "device",
+            SharePermission.scope_id == device.id,
+        ),
+    ]
+    if device.household_id is not None:
+        scope_filters.append(
+            and_(
+                SharePermission.scope == "household",
+                SharePermission.scope_id == device.household_id,
+            )
+        )
     results = await db.execute(
         select(SharePermission.permission).where(
             SharePermission.grantee_user_id == user_id,
             SharePermission.deleted_at.is_(None),
             SharePermission.status == "accepted",
-            or_(
-                SharePermission.scope == "device",
-                SharePermission.scope_id == device.id,
-                SharePermission.scope == "household",
-                SharePermission.scope_id == device.household_id,
-            ),
+            _share_not_expired_clause(),
+            or_(*scope_filters),
         )
     )
     return list(results.scalars().all())
@@ -52,6 +73,8 @@ async def get_device_shares(
 async def get_effective_permission(
     db: AsyncSession, user_id: uuid.UUID, device_id: uuid.UUID
 ) -> str | None:
+    from app.models.device_event import DeviceEvent
+
     device = await db.get(Device, device_id)
     if device is None or device.deleted_at is not None:
         return None
@@ -73,6 +96,22 @@ async def get_effective_permission(
         if level > best:
             best = level
             best_label = sp
+
+    # Unlinked devices: treat the provisioner as admin-level owner.
+    # No guard on `best` — provisioner always wins over any incidental share
+    # because they registered the hardware.
+    if device.household_id is None:
+        prov = await db.execute(
+            select(DeviceEvent)
+            .where(
+                DeviceEvent.device_id == device_id,
+                DeviceEvent.type == "provisioned",
+                DeviceEvent.initiator_id == user_id,
+            )
+            .limit(1)
+        )
+        if prov.scalar_one_or_none() is not None:
+            best_label = "admin"
 
     return best_label
 
@@ -134,6 +173,8 @@ async def list_user_households(db: AsyncSession, user_id: uuid.UUID) -> list[dic
 
 
 async def list_accessible_device_ids(db: AsyncSession, user_id: uuid.UUID) -> list[uuid.UUID]:
+    from app.models.device_event import DeviceEvent
+
     household_subq = (
         select(HouseholdMember.household_id)
         .where(HouseholdMember.user_id == user_id)
@@ -146,6 +187,7 @@ async def list_accessible_device_ids(db: AsyncSession, user_id: uuid.UUID) -> li
             SharePermission.grantee_user_id == user_id,
             SharePermission.deleted_at.is_(None),
             SharePermission.status == "accepted",
+            _share_not_expired_clause(),
             SharePermission.scope == "device",
         )
         .subquery()
@@ -157,7 +199,23 @@ async def list_accessible_device_ids(db: AsyncSession, user_id: uuid.UUID) -> li
             SharePermission.grantee_user_id == user_id,
             SharePermission.deleted_at.is_(None),
             SharePermission.status == "accepted",
+            _share_not_expired_clause(),
             SharePermission.scope == "household",
+        )
+        .subquery()
+    )
+
+    # Unlinked devices this user provisioned (household_id still null).
+    # Filter to household_id IS NULL so that after linking, the device no longer
+    # leaks into this user's list unless they are a household member or grantee.
+    provisioned_subq = (
+        select(DeviceEvent.device_id)
+        .join(Device, Device.id == DeviceEvent.device_id)
+        .where(
+            DeviceEvent.type == "provisioned",
+            DeviceEvent.initiator_id == user_id,
+            Device.household_id.is_(None),
+            Device.deleted_at.is_(None),
         )
         .subquery()
     )
@@ -169,6 +227,7 @@ async def list_accessible_device_ids(db: AsyncSession, user_id: uuid.UUID) -> li
                 Device.household_id.in_(household_subq),
                 Device.id.in_(share_device_subq),
                 Device.household_id.in_(share_household_subq),
+                Device.id.in_(provisioned_subq),
             ),
         )
     )

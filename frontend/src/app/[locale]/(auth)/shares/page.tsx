@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { api, ApiError } from "@/lib/api";
@@ -8,19 +9,33 @@ import { Card } from "@/components/ui/Card";
 import { Spinner } from "@/components/ui/Spinner";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Button } from "@/components/ui/Button";
-import type { ShareResponse } from "@/types";
+import { Input } from "@/components/ui/Input";
+import { isValidE164, formatPhoneError } from "@/lib/validation";
+import type { ShareResponse, HouseholdResponse } from "@/types";
 
 const CONFIRM_TIMEOUT = 5000;
 
 export default function MySharesPage() {
   const t = useTranslations("shares");
   const tc = useTranslations("common");
+  const searchParams = useSearchParams();
+  const preselectedHouseholdId = searchParams.get("household_id") ?? "";
+
   const [shares, setShares] = useState<ShareResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Household share form
+  const [households, setHouseholds] = useState<HouseholdResponse[]>([]);
+  const [showHouseholdForm, setShowHouseholdForm] = useState(!!preselectedHouseholdId);
+  const [hhPhone, setHhPhone] = useState("");
+  const [hhPhoneError, setHhPhoneError] = useState<string | null>(null);
+  const [hhPermission, setHhPermission] = useState("control");
+  const [hhHouseholdId, setHhHouseholdId] = useState(preselectedHouseholdId);
+  const [hhSubmitting, setHhSubmitting] = useState(false);
 
   const scopeLabel = useCallback(
     (scope: string, scopeId: string): { text: string; href?: string } => {
@@ -56,7 +71,44 @@ export default function MySharesPage() {
 
   useEffect(() => {
     fetchShares();
+    api.listHouseholds().then((r) => setHouseholds(r.households)).catch(() => {});
   }, [fetchShares]);
+
+  const permLabel = (p: string) => {
+    if (p === "view") return t("permView");
+    if (p === "control") return t("permControl");
+    if (p === "admin") return t("permAdmin");
+    return p;
+  };
+
+  const handleHhPhoneChange = (v: string) => {
+    setHhPhone(v);
+    setHhPhoneError(v.trim() ? formatPhoneError(v) : t("phoneRequired"));
+  };
+
+  const handleCreateHouseholdShare = async () => {
+    const err = formatPhoneError(hhPhone);
+    if (err) { setHhPhoneError(err); return; }
+    if (!hhHouseholdId) { setError(t("householdRequired")); return; }
+    setHhSubmitting(true);
+    setError("");
+    try {
+      await api.createShare({
+        target_phone: hhPhone.trim(),
+        scope: "household",
+        scope_id: hhHouseholdId,
+        permission: hhPermission,
+      });
+      setHhPhone("");
+      setHhPhoneError(null);
+      setShowHouseholdForm(false);
+      fetchShares();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.detail : t("createFailed"));
+    } finally {
+      setHhSubmitting(false);
+    }
+  };
 
   const clearConfirm = useCallback(() => {
     setConfirmId(null);
@@ -89,10 +141,67 @@ export default function MySharesPage() {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">{t("title")}</h1>
-        <Link href="/shares/incoming">
-          <Button variant="secondary">{t("incoming")}</Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => setShowHouseholdForm((v) => !v)}>
+            {showHouseholdForm ? tc("cancel") : t("shareHousehold")}
+          </Button>
+          <Link href="/shares/incoming">
+            <Button variant="secondary">{t("incoming")}</Button>
+          </Link>
+        </div>
       </div>
+
+      {showHouseholdForm && (
+        <Card className="flex flex-col gap-4">
+          <p className="text-sm font-medium text-gray-900">{t("shareHouseholdTitle")}</p>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-gray-700">{t("householdLabel")}</label>
+            <select
+              value={hhHouseholdId}
+              onChange={(e) => setHhHouseholdId(e.target.value)}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500/40"
+            >
+              <option value="">{t("selectHousehold")}</option>
+              {households.map((h) => (
+                <option key={h.id} value={h.id}>{h.name}</option>
+              ))}
+            </select>
+          </div>
+          <Input
+            label={t("phone")}
+            type="tel"
+            placeholder="+1234567890"
+            value={hhPhone}
+            error={hhPhoneError ?? undefined}
+            onChange={(e) => handleHhPhoneChange(e.target.value)}
+          />
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-gray-700">{t("permission")}</label>
+            <div className="flex gap-4">
+              {(["view", "control", "admin"] as const).map((p) => (
+                <label key={p} className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="radio"
+                    name="hhPermission"
+                    value={p}
+                    checked={hhPermission === p}
+                    onChange={() => setHhPermission(p)}
+                    className="accent-blue-600"
+                  />
+                  {permLabel(p)}
+                </label>
+              ))}
+            </div>
+          </div>
+          <Button
+            onClick={handleCreateHouseholdShare}
+            loading={hhSubmitting}
+            disabled={!isValidE164(hhPhone) || !hhHouseholdId}
+          >
+            {t("sendInvitation")}
+          </Button>
+        </Card>
+      )}
 
       {error && <ErrorMessage message={error} onRetry={fetchShares} />}
 
@@ -140,7 +249,7 @@ export default function MySharesPage() {
                         <span className="text-gray-600">{scope.text}</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 capitalize">{s.permission}</td>
+                    <td className="px-4 py-3">{permLabel(s.permission)}</td>
                     <td className="px-4 py-3">
                       <span
                         className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
