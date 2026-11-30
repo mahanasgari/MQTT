@@ -16,10 +16,12 @@ class ProvisioningState {
   final List<Device> unlinkedDevices;
   final String? error;
   final String? claimedDeviceId;
+
   /// Pairing token fetched while online, before joining SoftAP.
   final String? pendingPairingToken;
   final String? pendingSerial;
   final String? pendingName;
+
   /// Existing device: send Wi‑Fi only, do not re-register.
   final bool wifiOnly;
 
@@ -111,6 +113,7 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
   Future<bool> prepareApOnline({
     required String serial,
     String? name,
+    String? householdId,
   }) async {
     final normalizedSerial = serial.trim().toUpperCase();
     state = ProvisioningState(
@@ -122,7 +125,7 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
     try {
       final tokenResponse = await _repo.createPairingToken(
         serial: normalizedSerial,
-        householdId: _preferredHouseholdId(),
+        householdId: householdId,
       );
       state = ProvisioningState(
         pendingPairingToken: tokenResponse.token,
@@ -159,6 +162,8 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
   }) async {
     final token = state.pendingPairingToken ?? '';
     final serial = state.pendingSerial;
+    final registered = state.registeredDevice;
+    final existingDevice = registered?.serial == serial ? registered : null;
     final wifiOnly = state.wifiOnly;
     if (serial == null || serial.isEmpty) {
       state = ProvisioningState(
@@ -170,7 +175,7 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
       );
       return false;
     }
-    if (!wifiOnly && token.isEmpty) {
+    if (!wifiOnly && existingDevice == null && token.isEmpty) {
       state = ProvisioningState(
         error: ProvisionErrorCode.missingToken,
         pendingPairingToken: token,
@@ -183,6 +188,8 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
 
     state = ProvisioningState(
       isProvisioning: true,
+      registeredDevice: existingDevice,
+      claimedDeviceId: existingDevice?.id,
       pendingPairingToken: token,
       pendingSerial: serial,
       pendingName: state.pendingName,
@@ -194,9 +201,11 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
         ssid: ssid,
         password: password,
         serial: serial,
-        token: token,
+        token: existingDevice == null ? token : '',
       );
       state = ProvisioningState(
+        registeredDevice: existingDevice,
+        claimedDeviceId: existingDevice?.id,
         pendingPairingToken: token,
         pendingSerial: serial,
         pendingName: state.pendingName,
@@ -206,6 +215,8 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
     } catch (e) {
       state = ProvisioningState(
         error: mapProvisionException(e),
+        registeredDevice: existingDevice,
+        claimedDeviceId: existingDevice?.id,
         pendingPairingToken: token,
         pendingSerial: serial,
         pendingName: state.pendingName,
@@ -220,6 +231,11 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
     Duration interval = const Duration(seconds: 3),
     Duration timeout = const Duration(seconds: 90),
   }) async {
+    final registered = state.registeredDevice;
+    if (registered != null && registered.serial == state.pendingSerial) {
+      return waitUntilDeviceOnline(deviceId: registered.id, timeout: timeout);
+    }
+
     final token = state.pendingPairingToken;
     final serial = state.pendingSerial;
     final name = state.pendingName;
@@ -244,7 +260,9 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
     while (stopwatch.elapsed < timeout) {
       if (epoch != _cloudWaitEpoch) return null;
       try {
-        final device = await _repo.register(serial, token, name: name);
+        final device = await _repo
+            .register(serial, token, name: name)
+            .timeout(timeout - stopwatch.elapsed);
         if (epoch != _cloudWaitEpoch) return null;
         state = ProvisioningState(
           isPolling: true,
@@ -259,6 +277,7 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
         final online = await waitUntilDeviceOnline(
           deviceId: device.id,
           epoch: epoch,
+          timeout: timeout - stopwatch.elapsed,
         );
         if (epoch != _cloudWaitEpoch) return null;
         if (online != null) {
@@ -269,7 +288,10 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
       } catch (e) {
         lastError = e;
         if (isFatalRegisterError(e)) break;
-        await Future.delayed(interval);
+        final remaining = timeout - stopwatch.elapsed;
+        if (remaining > Duration.zero) {
+          await Future.delayed(remaining < interval ? remaining : interval);
+        }
       }
     }
 
@@ -315,9 +337,10 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
       try {
         Device? device;
         if (id != null && id.isNotEmpty) {
-          device = await _devices.get(id);
+          device = await _devices.get(id).timeout(timeout - stopwatch.elapsed);
         } else if (wantSerial != null && wantSerial.isNotEmpty) {
-          final list = await _devices.list();
+          final list =
+              await _devices.list().timeout(timeout - stopwatch.elapsed);
           for (final d in list) {
             if (d.serial.toUpperCase() == wantSerial) {
               device = d;
@@ -325,6 +348,7 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
             }
           }
         }
+        if (waitEpoch != _cloudWaitEpoch) return null;
         if (device != null && device.state?.isOnline == true) {
           state = ProvisioningState(
             registeredDevice: device,
@@ -337,7 +361,10 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
       } catch (_) {
         // Keep polling through transient network blips after SoftAP.
       }
-      await Future.delayed(interval);
+      final remaining = timeout - stopwatch.elapsed;
+      if (remaining > Duration.zero) {
+        await Future.delayed(remaining < interval ? remaining : interval);
+      }
     }
 
     if (waitEpoch != _cloudWaitEpoch) return null;
@@ -360,7 +387,11 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
     required String serial,
     String? name,
   }) async {
-    final ok = await prepareApOnline(serial: serial, name: name);
+    final ok = await prepareApOnline(
+      serial: serial,
+      name: name,
+      householdId: _preferredHouseholdId(),
+    );
     if (!ok) return null;
     final sent = await sendApWifiCreds(ssid: ssid, password: password);
     if (!sent) return null;

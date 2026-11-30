@@ -79,27 +79,28 @@ class AppLocalizationsFa extends AppLocalizations {
   String get powerState => 'برق';
 
   @override
-  String get provisionTitle => 'افزودن دستگاه';
+  String get provisionTitle => 'افزودن پریز';
 
   @override
-  String get provisionHowTitle => 'چطور می‌خواهید پریز را اضافه کنید؟';
+  String get provisionHowTitle => 'بیایید اسمارت‌پلاگ را وصل کنیم';
 
   @override
   String get provisionHowSubtitle =>
-      'کنترل از طریق وای‌فای خانه و ابر (MQTT) است. هات‌اسپات دستگاه فقط برای دادن رمز وای‌فای است — بعد از آن کنترل آنلاین است.';
+      'روش راه‌اندازی را انتخاب کنید. پریز را به وای‌فای ۲٫۴ گیگاهرتز خانه وصل می‌کنیم تا بعد بتوانید با اپ آن را کنترل کنید.';
 
   @override
-  String get provisionWifi => 'راه‌اندازی وای‌فای + ابر';
+  String get provisionWifi => 'راه‌اندازی با وای‌فای خانه';
 
   @override
   String get provisionWifiSub =>
-      'پیشنهادی — وای‌فای ۲٫۴ گیگاهرتز خانه را به پریز بدهید، بعد آنلاین کنترل کنید';
+      'پیشنهادی · اطلاعات وای‌فای را به پریز می‌فرستیم تا آنلاین شود';
 
   @override
   String get provisionClaim => 'کد جفت‌سازی دارم';
 
   @override
-  String get provisionClaimSub => 'سریال و کد روی برچسب را وارد کنید';
+  String get provisionClaimSub =>
+      'کد جفت‌سازی دارید؟ شماره سریال و کد روی برچسب پریز را وارد کنید';
 
   @override
   String get claimLinkCopied => 'لینک جفت‌سازی کپی شد';
@@ -282,28 +283,28 @@ class AppLocalizationsFa extends AppLocalizations {
   String get getStarted => 'شروع';
 
   @override
-  String get onboardWelcomeTitle => 'دوشاخه + همین اپ';
+  String get onboardWelcomeTitle => 'شروع یک خانهٔ هوشمند';
 
   @override
   String get onboardWelcomeBody =>
-      'فقط SmartPlug و این اپ کافی است. نیازی به اپ یا نرم‌افزار اضافه روی مودم نیست — با اینترنت از سرور ما کنترل می‌شود.';
+      'اسمارت‌پلاگ را با همین اپ و وای‌فای خانه راه‌اندازی کنید. به هاب یا نرم‌افزار اضافه‌ای روی مودم نیاز نیست.';
 
   @override
-  String get onboardModesTitle => 'کنترل چگونه کار می‌کند';
+  String get onboardModesTitle => 'از خانه یا هرجا کنترل کنید';
 
   @override
   String get onboardModesBody =>
-      '۱) هات‌اسپات پریز (SmartPlug-XXXX): برای راه‌اندازی یا روشن/خاموش مستقیم.\n۲) وای‌فای خانه: همان شبکهٔ پریز — کنترل محلی سریع.\n۳) اینترنت: کنترل از هرجا.\nوقتی آنلاین هستید می‌توانید پریز را با شماره موبایل با خانواده به اشتراک بگذارید.';
+      'در خانه، اپ از طریق وای‌فای به پریز وصل می‌شود. بیرون از خانه، با اینترنت از هرجا کنترلش کنید. هنگام راه‌اندازی، برای فرستادن اطلاعات وای‌فای، مدت کوتاهی به شبکهٔ SmartPlug-XXXX وصل می‌شوید.\nبا شماره موبایل، اعضای خانواده را برای مشاهده یا کنترل پریز دعوت کنید.';
 
   @override
-  String get onboardReadyTitle => 'آماده هستید';
+  String get onboardReadyTitle => 'هر وقت آماده‌اید';
 
   @override
   String get onboardReadyBody =>
-      'پریز را با راه‌اندازی وای‌فای اضافه کنید، بعد روشن/خاموش بزنید. اپ خودش بهترین مسیر را انتخاب می‌کند.';
+      'پریز را به وای‌فای ۲٫۴ گیگاهرتز خانه وصل کنید، نامی برایش بگذارید و از داخل اپ کنترلش کنید.';
 
   @override
-  String get onboardSetupWifiNow => 'الان وای‌فای را تنظیم کن';
+  String get onboardSetupWifiNow => 'راه‌اندازی پریز';
 
   @override
   String get shareAccess => 'اشتراک دسترسی';
@@ -465,7 +466,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get apStepSerial => 'سریال';
 
   @override
-  String get apStepConnect => 'اتصال';
+  String get apStepConnect => 'اتصال و پایان';
 
   @override
   String get apStepWifi => 'وای‌فای';
@@ -484,7 +485,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get noPlugHotspotFound =>
-      'هات‌اسپات SmartPlug پیدا نشد. پریز را در حالت راه‌اندازی روشن کنید و دوباره اسکن کنید.';
+      'شبکه‌های اطراف پیدا شدند، اما شبکهٔ پریز در فهرست نیست.';
 
   @override
   String plugHotspotSelected(String ssid) {
@@ -504,11 +505,15 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get softApErrorPermission =>
-      'اجازهٔ موقعیت / وای‌فای نزدیک را بدهید و دوباره تلاش کنید.';
+      'در تنظیمات گوشی، دسترسی موقعیت مکانی یا وای‌فای اطراف را برای برنامه فعال کنید، بعد دوباره جست‌وجو کنید.';
 
   @override
   String get softApErrorUnavailable =>
       'به هات‌اسپات پریز وصل نشد. Connect را تأیید کنید یا تنظیمات وای‌فای را باز کنید.';
+
+  @override
+  String get softApErrorScanFailed =>
+      'اسکن وای‌فای تمام نشد. چند ثانیه صبر کنید و دوباره تلاش کنید — یا تنظیمات وای‌فای را باز کنید و فهرست آنجا را ببینید.';
 
   @override
   String get softApErrorUnsupported =>
@@ -556,7 +561,13 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get wifiPermissionDenied =>
-      'اجازهٔ موقعیت / وای‌فای نزدیک را بدهید تا لیست بیاید. می‌توانید نام را هم تایپ کنید.';
+      'برای دیدن شبکه‌های موجود، دسترسی موقعیت مکانی یا وای‌فای نزدیک را بدهید؛ یا نام شبکه را دستی وارد کنید.';
+
+  @override
+  String get openLocationSettings => 'تنظیمات موقعیت مکانی';
+
+  @override
+  String get openWifiSettings => 'باز کردن تنظیمات وای‌فای';
 
   @override
   String get apPrepareTitle => 'آماده‌سازی دستگاه';
@@ -570,7 +581,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get apPrepare3 =>
-      '۳. بعد فقط کوتاه به هات‌اسپات پریز وصل می‌شوید تا وای‌فای خانه را بدهید — سپس کنترل از اینترنت/MQTT است، نه حالت محلی.';
+      '۳. بعد فقط کوتاه به وای‌فای خودِ پریز وصل می‌شوید تا نام و رمز وای‌فای خانه را بفرستید. بعد از آن کنترل از اینترنت و داخل اپ انجام می‌شود.';
 
   @override
   String get apSerialOnlineTitle => 'سریال را آنلاین وارد کنید';
@@ -1009,4 +1020,65 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get householdRoleMember => 'عضو';
+
+  @override
+  String get apLocationOff =>
+      'موقعیت مکانی گوشی را روشن کنید و دوباره جست‌وجو کنید.';
+
+  @override
+  String get apWifiOff => 'وای‌فای گوشی را روشن کنید و دوباره جست‌وجو کنید.';
+
+  @override
+  String get apWrongPlug =>
+      'گوشی به پریز دیگری وصل است. به شبکه‌ای که اینجا می‌بینید وصل شوید و دوباره بررسی کنید.';
+
+  @override
+  String apManualJoinHelp(String ssid) {
+    return 'در تنظیمات وای‌فای گوشی به $ssid وصل شوید. اگر گوشی گفت اینترنت ندارید، اتصال را قطع نکنید. بعد به برنامه برگردید.';
+  }
+
+  @override
+  String get apPlugChecklist =>
+      '۱. پریز هوشمند را ۵ ثانیه از برق بکشید.\n۲. دوباره آن را به برق بزنید و ۱۵ ثانیه صبر کنید.\n۳. در فهرست وای‌فای گوشی دنبال SmartPlug-XXXX بگردید یا دوباره جست‌وجو کنید.';
+
+  @override
+  String get apOpenAppSettings => 'باز کردن مجوزهای برنامه';
+
+  @override
+  String get apChooseHousehold => 'پریز به کدام خانه اضافه شود؟';
+
+  @override
+  String get apPreparingAccount =>
+      'در حال آماده کردن حساب شما برای افزودن پریز هستیم. اینترنت گوشی را روشن نگه دارید.';
+
+  @override
+  String get apRestoringInternet => 'اتصال دوبارهٔ گوشی به اینترنت';
+
+  @override
+  String get apReturnOnline =>
+      'برای بررسی وضعیت پریز، دوباره به وای‌فای خانه وصل شوید یا اینترنت همراه را روشن کنید.';
+
+  @override
+  String get apOpenNetwork => 'این شبکه رمز ندارد.';
+
+  @override
+  String get apUnknownBand =>
+      'مطمئن شوید این شبکه از ۲٫۴ گیگاهرتز پشتیبانی می‌کند.';
+
+  @override
+  String get apStopWaiting => 'توقف انتظار';
+
+  @override
+  String get apRetryConfirmation => 'بررسی دوبارهٔ پریز';
+
+  @override
+  String get apRetryConfirmationHint =>
+      'پریز اطلاعات وای‌فای را دریافت کرد. وقتی گوشی به اینترنت وصل شد، دوباره وضعیت پریز را بررسی کنید.';
+
+  @override
+  String get apWaitingStopped => 'بررسی پریز متوقف شد';
+
+  @override
+  String get apWaitUpTo90Seconds =>
+      'پریز در حال اتصال به وای‌فای است. این مرحله ممکن است تا ۹۰ ثانیه طول بکشد. می‌توانید انتظار را متوقف کنید و بعد دوباره بررسی کنید.';
 }

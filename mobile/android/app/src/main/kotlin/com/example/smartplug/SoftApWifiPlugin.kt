@@ -2,11 +2,16 @@ package com.example.smartplug
 
 import android.Manifest
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
@@ -31,6 +36,10 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
     private var callback: ConnectivityManager.NetworkCallback? = null
     private val main = Handler(Looper.getMainLooper())
     private var pendingScan: MethodChannel.Result? = null
+    private var scanReceiver: BroadcastReceiver? = null
+    private val scanHandler = Handler(Looper.getMainLooper())
+    private var requestingScanPermission = false
+    private var pendingJoin: MethodChannel.Result? = null
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "smartplug/softap_wifi")
@@ -39,13 +48,15 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
 
     fun detach() {
         disconnectInternal()
-        pendingScan = null
         channel?.setMethodCallHandler(null)
         channel = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "supportsInAppJoin" -> result.success(
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasWifiHardware(),
+            )
             "connectToSsid" -> {
                 val ssid = call.argument<String>("ssid")
                 if (ssid.isNullOrBlank()) {
@@ -76,6 +87,25 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
                     result.error("SETTINGS", e.message, null)
                 }
             }
+            "openAppSettings" -> {
+                try {
+                    val uri = Uri.fromParts("package", activity.packageName, null)
+                    activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                    result.success(null)
+                } catch (e: RuntimeException) {
+                    result.error("SETTINGS", e.message, null)
+                }
+            }
+            "openLocationSettings" -> {
+                try {
+                    val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    activity.startActivity(intent)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("SETTINGS", e.message, null)
+                }
+            }
             else -> result.notImplemented()
         }
     }
@@ -85,11 +115,12 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
         grantResults: IntArray,
     ): Boolean {
         if (requestCode != REQ_SCAN) return false
+        requestingScanPermission = false
         val pending = pendingScan ?: return true
-        pendingScan = null
         if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             doScan(pending)
         } else {
+            pendingScan = null
             pending.error(
                 "PERMISSION",
                 "Location / nearby Wi‑Fi permission is needed to list networks. You can still type a name.",
@@ -120,6 +151,7 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
                 Manifest.permission.NEARBY_WIFI_DEVICES,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
                 Manifest.permission.ACCESS_FINE_LOCATION,
             )
         } else {
@@ -136,45 +168,153 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
         }
     }
 
+    private fun isLocationEnabled(): Boolean {
+        return try {
+            val lm = activity.applicationContext.getSystemService(Context.LOCATION_SERVICE)
+                as LocationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lm.isLocationEnabled
+            } else {
+                @Suppress("DEPRECATION")
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun hasWifiHardware() =
+        activity.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI)
+
     private fun scanNetworks(result: MethodChannel.Result) {
+        if (!hasWifiHardware()) {
+            result.error("UNSUPPORTED", "Wi‑Fi scanning is unavailable.", null)
+            return
+        }
+        if (pendingScan != null || requestingScanPermission) {
+            result.error("UNAVAILABLE", "A Wi‑Fi scan is already in progress.", null)
+            return
+        }
+        pendingScan = result
         if (!hasScanPermission()) {
-            pendingScan = result
-            ActivityCompat.requestPermissions(activity, scanPermissions(), REQ_SCAN)
+            requestingScanPermission = true
+            try {
+                ActivityCompat.requestPermissions(activity, scanPermissions(), REQ_SCAN)
+            } catch (e: RuntimeException) {
+                requestingScanPermission = false
+                pendingScan = null
+                result.error("UNAVAILABLE", e.message, null)
+            }
             return
         }
         doScan(result)
     }
 
-    private fun doScan(result: MethodChannel.Result) {
-        val wifi = wifiManager()
+    private fun mappedScanResults(): List<HashMap<String, Any>> {
+        @Suppress("DEPRECATION")
+        val rows = wifiManager().scanResults ?: emptyList()
+        return rows.map { ap ->
+            val caps = ap.capabilities ?: ""
+            hashMapOf(
+                "ssid" to (ap.SSID ?: ""),
+                "rssi" to ap.level,
+                "frequency" to ap.frequency,
+                "secure" to (
+                    caps.contains("WEP") ||
+                        caps.contains("PSK") ||
+                        caps.contains("EAP") ||
+                        caps.contains("SAE")
+                    ),
+            )
+        }
+    }
+
+    private fun unregisterScanReceiver() {
+        val receiver = scanReceiver ?: return
+        scanReceiver = null
         try {
-            @Suppress("DEPRECATION")
-            wifi.startScan()
+            activity.unregisterReceiver(receiver)
         } catch (_: Exception) {
         }
-        main.postDelayed({
-            try {
-                @Suppress("DEPRECATION")
-                val rows = wifi.scanResults ?: emptyList()
-                val mapped = rows.map { ap ->
-                    val caps = ap.capabilities ?: ""
-                    hashMapOf(
-                        "ssid" to (ap.SSID ?: ""),
-                        "rssi" to ap.level,
-                        "frequency" to ap.frequency,
-                        "secure" to (
-                            caps.contains("WEP") ||
-                                caps.contains("PSK") ||
-                                caps.contains("EAP") ||
-                                caps.contains("SAE")
-                            ),
-                    )
-                }
-                result.success(mapped)
-            } catch (e: Exception) {
-                result.error("SCAN", e.message ?: "Wi‑Fi scan failed", null)
+    }
+
+    private fun clearScan() {
+        pendingScan = null
+        unregisterScanReceiver()
+        scanHandler.removeCallbacksAndMessages(null)
+    }
+
+    private fun doScan(result: MethodChannel.Result, attemptsLeft: Int = 3) {
+        val wifi = wifiManager()
+        fun fail(code: String, message: String?) {
+            clearScan()
+            result.error(code, message, null)
+        }
+        fun checkSettings(): Boolean {
+            if (!wifi.isWifiEnabled) {
+                fail("WIFI_OFF", "Turn on Wi‑Fi, then scan again.")
+                return false
             }
-        }, 2500)
+            if (!isLocationEnabled()) {
+                fail("LOCATION_OFF", "Turn on Location, then scan again.")
+                return false
+            }
+            return true
+        }
+
+        fun readResults(updated: Boolean) {
+            if (pendingScan !== result) return
+            unregisterScanReceiver()
+            scanHandler.removeCallbacksAndMessages(null)
+            try {
+                if (!checkSettings()) return
+                val rows = mappedScanResults()
+                if (rows.any { !(it["ssid"] as? String).isNullOrBlank() }) {
+                    clearScan()
+                    result.success(rows)
+                } else if (!updated) {
+                    fail("UNAVAILABLE", "Wi‑Fi scan unavailable. Try again shortly.")
+                } else if (attemptsLeft > 1) {
+                    scanHandler.postDelayed({ doScan(result, attemptsLeft - 1) }, 700)
+                } else {
+                    fail("EMPTY", "No named Wi‑Fi networks found.")
+                }
+            } catch (e: SecurityException) {
+                fail("PERMISSION", e.message)
+            } catch (e: RuntimeException) {
+                fail("UNAVAILABLE", e.message)
+            }
+        }
+
+        try {
+            if (!checkSettings()) return
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (scanReceiver !== this || intent?.action != WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) return
+                    readResults(intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, true))
+                }
+            }
+            scanReceiver = receiver
+            val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                activity.registerReceiver(receiver, filter)
+            }
+            @Suppress("DEPRECATION")
+            if (wifi.startScan()) {
+                scanHandler.postDelayed({ readResults(false) }, 4500)
+            } else {
+                // Android can throttle scans. A named cached result is still usable.
+                readResults(false)
+            }
+        } catch (e: SecurityException) {
+            fail("PERMISSION", e.message)
+        } catch (e: RuntimeException) {
+            fail("UNAVAILABLE", e.message)
+        }
     }
 
     /**
@@ -184,13 +324,15 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
      */
     private fun disconnectInternal() {
         val pending = pendingScan
-        pendingScan = null
+        clearScan()
         if (pending != null) {
             try {
                 pending.error("CANCELLED", "Wi‑Fi scan cancelled", null)
             } catch (_: Exception) {
             }
         }
+        pendingJoin?.error("UNAVAILABLE", "Wi‑Fi join cancelled.", null)
+        pendingJoin = null
         val cm = connectivity()
         callback?.let {
             try {
@@ -330,21 +472,6 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
         }
 
         disconnectInternal()
-        val replied = AtomicBoolean(false)
-        fun stillActive(cb: ConnectivityManager.NetworkCallback): Boolean =
-            callback === cb && !replied.get()
-
-        fun replyOk(cb: ConnectivityManager.NetworkCallback) {
-            if (stillActive(cb) && replied.compareAndSet(false, true)) {
-                main.post { result.success(true) }
-            }
-        }
-        fun replyErr(cb: ConnectivityManager.NetworkCallback, code: String, message: String) {
-            if (stillActive(cb) && replied.compareAndSet(false, true)) {
-                main.post { result.error(code, message, null) }
-            }
-        }
-
         val specifier = WifiNetworkSpecifier.Builder()
             .setSsid(ssid)
             .build()
@@ -358,17 +485,20 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
         lateinit var cb: ConnectivityManager.NetworkCallback
         cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (!stillActive(cb)) return
-                cm.bindProcessToNetwork(network)
-                replyOk(cb)
+                if (callback !== cb || pendingJoin !== result) return
+                if (cm.bindProcessToNetwork(network)) {
+                    pendingJoin = null
+                    result.success(true)
+                } else {
+                    disconnectInternal()
+                }
             }
 
             override fun onUnavailable() {
-                replyErr(
-                    cb,
-                    "UNAVAILABLE",
-                    "Could not join $ssid. Approve the Connect prompt, and keep the plug hotspot on.",
-                )
+                if (callback !== cb) return
+                callback = null
+                pendingJoin = null
+                result.error("UNAVAILABLE", "Could not join $ssid.", null)
             }
 
             override fun onLost(network: Network) {
@@ -380,11 +510,14 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
             }
         }
         callback = cb
+        pendingJoin = result
         try {
-            cm.requestNetwork(request, cb, 45_000)
+            cm.requestNetwork(request, cb, main, 45_000)
         } catch (e: Exception) {
             callback = null
-            replyErr(cb, "REQUEST", e.message ?: "Wi‑Fi request failed")
+            pendingJoin = null
+            val code = if (e is SecurityException) "PERMISSION" else "UNAVAILABLE"
+            result.error(code, e.message ?: "Wi‑Fi request failed", null)
         }
     }
 

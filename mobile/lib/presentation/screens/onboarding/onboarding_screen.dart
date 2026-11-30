@@ -75,7 +75,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: Column(
             children: [
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   onPressed: () => _finish(),
                   child: Text(l10n.skip),
@@ -153,9 +153,56 @@ class _OnboardPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 24),
-        Icon(icon, size: 56, color: AppTheme.primary),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          height: 224,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppTheme.primary.withValues(alpha: 0.14),
+                AppTheme.primary.withValues(alpha: 0.04),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              PositionedDirectional(
+                top: 26,
+                end: 34,
+                child: Icon(Icons.wifi_rounded,
+                    size: 32, color: AppTheme.primary.withValues(alpha: 0.35)),
+              ),
+              PositionedDirectional(
+                bottom: 28,
+                start: 36,
+                child: Icon(Icons.phone_iphone_rounded,
+                    size: 30, color: AppTheme.primary.withValues(alpha: 0.3)),
+              ),
+              Container(
+                width: 112,
+                height: 112,
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.primary.withValues(alpha: 0.14),
+                      blurRadius: 26,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Icon(icon, size: 54, color: AppTheme.primary),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 28),
         Text(
           title,
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -165,11 +212,10 @@ class _OnboardPage extends StatelessWidget {
         const SizedBox(height: 16),
         Text(
           body,
-          style: TextStyle(
-            fontSize: 16,
-            height: 1.55,
-            color: Colors.grey[700],
-          ),
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                height: 1.65,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
         ),
       ],
     );
