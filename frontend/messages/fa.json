@@ -1,6 +1,14 @@
 {
+  "landing": {
+    "headline": "کنترل پریز هوشمند از هر جا",
+    "subhead": "یک‌بار وای‌فای خانه را تنظیم کنید، بعد از اپ یا وب روشن و خاموش کنید.",
+    "downloadApk": "دانلود اپ اندروید",
+    "openWeb": "ورود به وب",
+    "webLogin": "ورود",
+    "versionLabel": "نسخه اندروید {version} ({code})"
+  },
   "common": {
-    "appName": "اسمارت‌پلاگ",
+    "appName": "AALE",
     "loading": "در حال بارگذاری…",
     "save": "ذخیره",
     "cancel": "لغو",

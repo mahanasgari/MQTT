@@ -2,3 +2,6 @@
 .env
 .env.local
 firmware/**/seller_defaults.h
+
+# Large Android APKs (host via public/downloads at deploy time or GitHub Releases)
+frontend/public/downloads/*.apk

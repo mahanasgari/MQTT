@@ -14,8 +14,8 @@ const vazirmatn = Vazirmatn({
 });
 
 export const metadata: Metadata = {
-  title: "SmartPlug",
-  description: "IoT Smart Plug Dashboard",
+  title: "AALE — Smart Plug",
+  description: "Control AALE smart plugs from Android or the web",
 };
 
 export function generateStaticParams() {

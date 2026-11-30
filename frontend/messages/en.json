@@ -1,6 +1,14 @@
 {
+  "landing": {
+    "headline": "Control your smart plugs from anywhere",
+    "subhead": "Set up on home Wi‑Fi once, then turn devices on and off from the app or the web.",
+    "downloadApk": "Download Android app",
+    "openWeb": "Open web app",
+    "webLogin": "Sign in",
+    "versionLabel": "Android build {version} ({code})"
+  },
   "common": {
-    "appName": "SmartPlug",
+    "appName": "AALE",
     "loading": "Loading…",
     "save": "Save",
     "cancel": "Cancel",
