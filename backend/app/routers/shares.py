@@ -171,6 +171,14 @@ async def update_share(
         # Already in requested state — return without error (idempotent).
         return await _share_to_response(share)
 
+    if body.status == "accepted" and share.expires_at is not None:
+        from datetime import datetime, timezone
+        if share.expires_at <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Share invitation has expired",
+            )
+
     share.status = body.status
     # Always link grantee_user_id so list_accessible_device_ids can find accepted shares.
     share.grantee_user_id = user.id

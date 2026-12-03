@@ -85,14 +85,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get provisionHowSubtitle =>
-      'Choose a setup method. You’ll connect the plug to your home’s 2.4 GHz Wi‑Fi, then control it from the app.';
+      'Connect the plug to your home’s 2.4 GHz Wi‑Fi through its setup network, then control it from the app.';
 
   @override
   String get provisionWifi => 'Set up with home Wi‑Fi';
 
   @override
   String get provisionWifiSub =>
-      'Recommended · Send your Wi‑Fi details to the plug and bring it online';
+      'Join the plug’s setup Wi‑Fi, send your home network, and bring it online';
 
   @override
   String get provisionClaim => 'I have a pairing code';
@@ -100,6 +100,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get provisionClaimSub =>
       'Have a pairing code? Enter the serial number and code from your plug’s label';
+
+  @override
+  String get provisionClaimAdvanced => 'Other way: pairing code (advanced)';
 
   @override
   String get claimLinkCopied => 'Pairing link copied';
@@ -463,7 +466,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apStepPrepare => 'Prepare';
 
   @override
-  String get apStepSerial => 'Serial';
+  String get apStepSerial => 'Plug';
 
   @override
   String get apStepConnect => 'Connect & finish';
@@ -585,14 +588,22 @@ class AppLocalizationsEn extends AppLocalizations {
       '3. Next you briefly join the plug’s own Wi‑Fi only to send your home network name and password. After that, control works over the internet from the app.';
 
   @override
-  String get apSerialOnlineTitle => 'Enter serial while online';
+  String get apSerialOnlineTitle => 'Find your plug';
 
   @override
   String get apSerialOnlineBody =>
-      'Stay on home Wi‑Fi or mobile data. We fetch a pairing token from the cloud before you join the plug\'s setup network (which has no internet).';
+      'We look for the plug’s setup Wi‑Fi (SmartPlug-XXXX), read it automatically, then prepare your account while you still have internet.';
 
   @override
-  String get apSerialContinue => 'Get token & continue';
+  String get apSerialContinue => 'Continue';
+
+  @override
+  String get enterSerialManually => 'Enter serial manually';
+
+  @override
+  String plugSerialFound(String serial) {
+    return 'Found plug $serial';
+  }
 
   @override
   String get preparingToken => 'Getting pairing token…';

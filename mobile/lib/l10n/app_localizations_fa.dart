@@ -86,14 +86,14 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get provisionHowSubtitle =>
-      'روش راه‌اندازی را انتخاب کنید. پریز را به وای‌فای ۲٫۴ گیگاهرتز خانه وصل می‌کنیم تا بعد بتوانید با اپ آن را کنترل کنید.';
+      'پریز را از طریق شبکهٔ راه‌اندازی خودش به وای‌فای ۲٫۴ گیگاهرتز خانه وصل می‌کنیم تا بعد بتوانید با اپ کنترلش کنید.';
 
   @override
   String get provisionWifi => 'راه‌اندازی با وای‌فای خانه';
 
   @override
   String get provisionWifiSub =>
-      'پیشنهادی · اطلاعات وای‌فای را به پریز می‌فرستیم تا آنلاین شود';
+      'به وای‌فای راه‌اندازی پریز وصل شوید، شبکهٔ خانه را بفرستید و آنلاینش کنید';
 
   @override
   String get provisionClaim => 'کد جفت‌سازی دارم';
@@ -101,6 +101,9 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get provisionClaimSub =>
       'کد جفت‌سازی دارید؟ شماره سریال و کد روی برچسب پریز را وارد کنید';
+
+  @override
+  String get provisionClaimAdvanced => 'روش دیگر: کد جفت‌سازی (پیشرفته)';
 
   @override
   String get claimLinkCopied => 'لینک جفت‌سازی کپی شد';
@@ -463,7 +466,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get apStepPrepare => 'آماده‌سازی';
 
   @override
-  String get apStepSerial => 'سریال';
+  String get apStepSerial => 'پریز';
 
   @override
   String get apStepConnect => 'اتصال و پایان';
@@ -584,14 +587,22 @@ class AppLocalizationsFa extends AppLocalizations {
       '۳. بعد فقط کوتاه به وای‌فای خودِ پریز وصل می‌شوید تا نام و رمز وای‌فای خانه را بفرستید. بعد از آن کنترل از اینترنت و داخل اپ انجام می‌شود.';
 
   @override
-  String get apSerialOnlineTitle => 'سریال را آنلاین وارد کنید';
+  String get apSerialOnlineTitle => 'پریز را پیدا کنید';
 
   @override
   String get apSerialOnlineBody =>
-      'روی وای‌فای خانه یا اینترنت موبایل بمانید. قبل از اتصال به شبکهٔ راه‌اندازی دوشاخه (بدون اینترنت)، توکن جفت‌سازی را از ابر می‌گیریم.';
+      'وای‌فای راه‌اندازی پریز (SmartPlug-XXXX) را پیدا می‌کنیم، سریال را خودکار می‌خوانیم، و تا وقتی اینترنت دارید حساب را آماده می‌کنیم.';
 
   @override
-  String get apSerialContinue => 'دریافت توکن و ادامه';
+  String get apSerialContinue => 'ادامه';
+
+  @override
+  String get enterSerialManually => 'ورود دستی سریال';
+
+  @override
+  String plugSerialFound(String serial) {
+    return 'پریز پیدا شد: $serial';
+  }
 
   @override
   String get preparingToken => 'در حال دریافت توکن جفت‌سازی…';

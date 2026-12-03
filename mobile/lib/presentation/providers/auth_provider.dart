@@ -69,16 +69,20 @@ class AuthNotifier extends Notifier<AuthState> {
     String phone, {
     String channel = 'sms',
   }) async {
-    state = state.copyWith(error: null);
+    state = state.copyWith(status: AuthStatus.loading, error: null);
     try {
       final res = await _repo.sendOtp(phone, channel: channel);
+      state = state.copyWith(status: AuthStatus.unauthenticated, error: null);
       return SendOtpResult(
         expiresInSeconds: res.expiresInSeconds,
         retryAfterSeconds: res.retryAfterSeconds,
         channel: res.channel ?? channel,
       );
     } catch (e) {
-      state = state.copyWith(error: e.toString());
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        error: e.toString(),
+      );
       return SendOtpResult(error: e.toString());
     }
   }

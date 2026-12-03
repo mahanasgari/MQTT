@@ -13,6 +13,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.NetworkRequest
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
@@ -137,11 +138,26 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
     private fun wifiManager(): WifiManager =
         activity.applicationContext.getSystemService(Activity.WIFI_SERVICE) as WifiManager
 
+    private fun normalizeSsid(raw: String?): String? {
+        val ssid = raw?.trim()?.trim('"') ?: return null
+        return ssid.takeIf {
+            it.isNotEmpty() &&
+                it != "<unknown ssid>" &&
+                !it.startsWith(SOFTAP_PREFIX, ignoreCase = true)
+        }
+    }
+
     private fun currentSsid(): String? {
         return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val cm = connectivity()
+                val net = cm.activeNetwork
+                val caps = net?.let { cm.getNetworkCapabilities(it) }
+                val info = caps?.transportInfo as? WifiInfo
+                normalizeSsid(info?.ssid)?.let { return it }
+            }
             @Suppress("DEPRECATION")
-            val raw = wifiManager().connectionInfo?.ssid ?: return null
-            raw.trim('"').takeIf { it.isNotEmpty() && it != "<unknown ssid>" }
+            normalizeSsid(wifiManager().connectionInfo?.ssid)
         } catch (_: Exception) {
             null
         }
@@ -359,8 +375,26 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
         }
     }
 
-    /** Remove saved open SoftAP profiles so Samsung does not stick on SmartPlug-*. */
+    /** Validated Wi‑Fi internet only (not cellular). Used after SoftAP restore. */
+    private fun hasValidatedWifiInternet(): Boolean {
+        return try {
+            val cm = connectivity()
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Best-effort only on API &lt; 29. On Android 10+ third-party apps cannot
+     * remove or prefer other apps' saved networks via WifiManager.
+     */
     private fun forgetSoftApNetworks() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return
         try {
             val wifi = wifiManager()
             @Suppress("DEPRECATION")
@@ -382,6 +416,7 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
     }
 
     private fun enablePreferredHome(preferredSsid: String?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return
         if (preferredSsid.isNullOrBlank()) return
         try {
             val wifi = wifiManager()
@@ -395,9 +430,8 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
     }
 
     /**
-     * After SoftAP HTTP setup: drop SoftAP binding, forget plug hotspots, reconnect
-     * home Wi‑Fi, and wait until the network is internet-validated (needed for cloud
-     * register / MQTT wait).
+     * After SoftAP HTTP setup: drop SoftAP binding, reconnect home Wi‑Fi, and wait
+     * until Wi‑Fi internet is validated (needed for cloud register / MQTT wait).
      */
     private fun restoreInternet(
         preferredSsid: String?,
@@ -413,7 +447,7 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
         } catch (_: Exception) {
         }
 
-        if (hasValidatedInternet()) {
+        if (hasValidatedWifiInternet()) {
             result.success(true)
             return
         }
@@ -436,7 +470,8 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
                 network: Network,
                 networkCapabilities: NetworkCapabilities,
             ) {
-                if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                if (networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 ) {
                     finish(true)
@@ -444,21 +479,22 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
             }
 
             override fun onAvailable(network: Network) {
-                if (hasValidatedInternet()) finish(true)
+                if (hasValidatedWifiInternet()) finish(true)
             }
         }
 
         try {
             val request = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
             cm.registerNetworkCallback(request, waitCb)
         } catch (_: Exception) {
-            result.success(hasValidatedInternet())
+            result.success(hasValidatedWifiInternet())
             return
         }
 
-        main.postDelayed({ finish(hasValidatedInternet()) }, timeoutMs.toLong())
+        main.postDelayed({ finish(hasValidatedWifiInternet()) }, timeoutMs.toLong())
     }
 
     private fun connectToSsid(ssid: String, result: MethodChannel.Result) {

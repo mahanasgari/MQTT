@@ -185,11 +185,11 @@ class _DeviceSharesScreenState extends ConsumerState<DeviceSharesScreen> {
       return;
     }
     setState(() => _creating = true);
-    final success = await ref
+    final errorMsg = await ref
         .read(deviceShareListProvider.notifier)
         .create(phone, _selectedPermission);
     if (!mounted) return;
-    if (success) {
+    if (errorMsg == null) {
       setState(() {
         _phoneController.clear();
         _showForm = false;
@@ -197,6 +197,9 @@ class _DeviceSharesScreenState extends ConsumerState<DeviceSharesScreen> {
       });
     } else {
       setState(() => _creating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMsg)),
+      );
     }
   }
 
@@ -250,10 +253,17 @@ class _DeviceSharesScreenState extends ConsumerState<DeviceSharesScreen> {
           ),
           FilledButton(
             onPressed: () async {
-              await ref
+              final err = await ref
                   .read(deviceShareListProvider.notifier)
                   .revoke(id);
-              if (ctx.mounted) Navigator.pop(ctx);
+              if (ctx.mounted) {
+                Navigator.pop(ctx);
+                if (err != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(err)),
+                  );
+                }
+              }
             },
             style:
                 FilledButton.styleFrom(backgroundColor: AppTheme.error),

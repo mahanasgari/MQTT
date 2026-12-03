@@ -20,7 +20,7 @@ class DevOtpResponse(BaseModel):
 
 @router.get("/dev/otp/{phone}", response_model=DevOtpResponse)
 async def get_dev_otp(phone: str, db: AsyncSession = Depends(get_db)):
-    if settings.ENVIRONMENT == "production":
+    if not settings.is_development:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     if not validate_phone(phone):

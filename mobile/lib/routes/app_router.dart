@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/storage/secure_storage.dart';
 import '../presentation/providers/auth_provider.dart';
 import '../presentation/screens/splash/splash_screen.dart';
 import '../presentation/screens/login/login_screen.dart';
@@ -11,6 +12,7 @@ import '../presentation/screens/shares/incoming_shares_screen.dart';
 import '../presentation/screens/events/event_history_screen.dart';
 import '../presentation/screens/provisioning/provisioning_screen.dart';
 import '../presentation/screens/provisioning/ap_setup_screen.dart';
+import '../presentation/screens/provisioning/add_plug_screen.dart';
 import '../presentation/screens/provisioning/claim_device_screen.dart';
 import '../presentation/screens/provisioning/link_device_screen.dart';
 import '../presentation/screens/help/help_screen.dart';
@@ -41,8 +43,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isLoginRoute = loc == '/login';
       final isSplash = loc == '/splash';
       final isOnboarding = loc == '/onboarding';
+      final uri = state.uri;
+      final isClaimDeepLink = loc == '/claim' || loc == '/provision/claim';
 
-      if (isLoggedIn && isLoginRoute) return '/';
+      // P2-09: keep claim query across login.
+      if (!isLoggedIn && isClaimDeepLink && uri.query.isNotEmpty) {
+        SecureStorage.savePendingClaimQuery(uri.query);
+      }
+
+      if (isLoggedIn && isLoginRoute) {
+        // Splash restores pending claim deep link after OTP (P2-09).
+        return '/splash';
+      }
       if (!isLoggedIn && !isLoginRoute && !isSplash && !isOnboarding) {
         return '/login';
       }
@@ -103,11 +115,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/provision/ap-setup',
-        builder: (_, state) => ApSetupScreen(
-          initialSerial: state.uri.queryParameters['serial'],
-          initialName: state.uri.queryParameters['name'],
-          wifiOnly: state.uri.queryParameters['wifiOnly'] == '1',
-        ),
+        builder: (_, state) => state.uri.queryParameters['wifiOnly'] == '1'
+            ? ApSetupScreen(
+                initialSerial: state.uri.queryParameters['serial'],
+                initialName: state.uri.queryParameters['name'],
+                wifiOnly: true,
+              )
+            : AddPlugScreen(initialSerial: state.uri.queryParameters['serial']),
       ),
       GoRoute(
         path: '/provision/claim',

@@ -33,10 +33,10 @@ class _LinkDeviceScreenState extends ConsumerState<LinkDeviceScreen> {
     if (_showCreateHousehold) {
       final name = _newHouseholdController.text.trim();
       if (name.isEmpty) return;
-      final created = await ref
+      final createErr = await ref
           .read(householdListProvider.notifier)
           .create(name);
-      if (!mounted || !created) return;
+      if (!mounted || createErr != null) return;
       final households = ref.read(householdListProvider).valueOrNull ?? [];
       if (households.isNotEmpty) {
         _selectedHouseholdId = households.first.id;

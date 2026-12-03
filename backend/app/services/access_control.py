@@ -145,18 +145,20 @@ async def verify_household_role(
 
 
 async def list_user_households(db: AsyncSession, user_id: uuid.UUID) -> list[dict]:
+    from app.models.device import Device
+    from sqlalchemy import func as sa_func
+
     result = await db.execute(
         select(HouseholdMember).where(HouseholdMember.user_id == user_id)
     )
     memberships = result.scalars().all()
 
+    seen: set[uuid.UUID] = set()
     households = []
     for m in memberships:
         household = await db.get(Household, m.household_id)
         if household is None or household.deleted_at is not None:
             continue
-        from app.models.device import Device
-        from sqlalchemy import func as sa_func
         count_result = await db.execute(
             select(sa_func.count(Device.id)).where(
                 Device.household_id == household.id,
@@ -164,9 +166,42 @@ async def list_user_households(db: AsyncSession, user_id: uuid.UUID) -> list[dic
             )
         )
         device_count = count_result.scalar() or 0
+        seen.add(household.id)
         households.append({
             "household": household,
             "role": m.role,
+            "device_count": device_count,
+        })
+
+    # Household-scope sharees are not HouseholdMember rows — still list them.
+    share_rows = await db.execute(
+        select(SharePermission).where(
+            SharePermission.grantee_user_id == user_id,
+            SharePermission.deleted_at.is_(None),
+            SharePermission.status == "accepted",
+            _share_not_expired_clause(),
+            SharePermission.scope == "household",
+        )
+    )
+    for share in share_rows.scalars().all():
+        if share.scope_id in seen:
+            continue
+        household = await db.get(Household, share.scope_id)
+        if household is None or household.deleted_at is not None:
+            continue
+        count_result = await db.execute(
+            select(sa_func.count(Device.id)).where(
+                Device.household_id == household.id,
+                Device.deleted_at.is_(None),
+            )
+        )
+        device_count = count_result.scalar() or 0
+        # Map share permission onto a UI role label (not a real membership).
+        role = "admin" if share.permission == "admin" else "member"
+        seen.add(household.id)
+        households.append({
+            "household": household,
+            "role": role,
             "device_count": device_count,
         })
     return households

@@ -1,16 +1,16 @@
-# Graph Report - MQTT-Mobile-WEB  (2026-11-19)
+# Graph Report - MQTT-Mobile-WEB  (2026-12-03)
 
 ## Corpus Check
-- 284 files · ~116,207 words
+- 290 files · ~164,589 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 3747 nodes · 5401 edges · 208 communities (158 shown, 34 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 225 edges (avg confidence: 0.92)
+- 3931 nodes · 5643 edges · 211 communities (159 shown, 36 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 229 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `48c36385`
+- Built from commit: `3ae8b23b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -27,12 +27,12 @@
 - navigation.ts
 - websocket_client.dart
 - MQTTService
-- onboarding_screen.dart
+- soft_ap_wifi_test.dart
 - soft_ap_wifi.dart
 - auth_provider.dart
 - my_application.cc
 - app_localizations_fa.dart
-- [id]/page.tsx
+- dashboard/page.tsx
 - ap_setup_screen.dart
 - devDependencies
 - provisioning_provider.dart
@@ -40,8 +40,8 @@
 - Base
 - devices.py
 - از اینجا شروع کنید — راهنمای جامع SmartPlug
-- device_shares_screen.dart
-- device_detail_screen.dart
+- bale_service.py
+- home_screen.dart
 - compilerOptions
 - routers/admin.py
 - sms_service.py
@@ -51,7 +51,7 @@
 - next.config.ts
 - event_provider.dart
 - iOS AppIcon Asset Catalog (AppIcon.appiconset)
-- app_router.dart
+- package:flutter_riverpod/flutter_riverpod.dart
 - MQTT محلی در مقابل VPS
 - API Contract
 - macOS App Icon Platform Assets
@@ -70,8 +70,8 @@
 - app_theme.dart
 - routers/auth.py
 - secure_storage.dart
-- shares.py
-- provisioning_repository.dart
+- User
+- share_repository.dart
 - ws_provider.dart
 - AGENTS.md — MQTT-Mobile-WEB
 - wWinMain
@@ -81,18 +81,18 @@
 - app_constants.dart
 - share_provider.dart
 - Tables
-- package:flutter_riverpod/flutter_riverpod.dart
+- package:flutter/material.dart
 - راه‌اندازی سریع با Docker
 - provision_error.dart
-- device_detail_provider.dart
+- offline_device_cache_test.dart
 - Pass 6
 - Remaining after Wave 3
-- dashboard/page.tsx
+- provisioningProvider
 - date_formatter.dart
-- bale_service.py
+- 4. P2 bugs (confirmed)
 - Product Specification — Smart Plug Platform
-- link_device_screen.dart
-- package:flutter/material.dart
+- claim_device_screen.dart
+- device_detail_screen.dart
 - AGENTS.md
 - راهنمای استقرار (خلاصه فارسی)
 - استقرار روی VPS
@@ -129,9 +129,9 @@
 - asyncpg
 - fastapi
 - sqlalchemy[asyncio]
-- claim_device_screen.dart
-- Device
-- home_screen.dart
+- login_screen.dart
+- auth.tsx
+- onboarding_screen.dart
 - device_service.py
 - flutter_dotenv
 - go_router
@@ -146,13 +146,13 @@
 - Device Provisioning Flow (First Boot)
 - api_error.dart
 - Quick Start with Docker
-- control_path.dart
-- auth_service.py
+- Device
+- ui_style_provider.dart
 - Pass 8 — Household-scope share E2E (backend, curl)
 - Device
 - DeviceState?
 - gmqtt
-- event_models.dart
+- String get
 - Flash SmartPlug firmware
 - PASS_MOBILE_HUNT1 — Full hunt list (mobile)
 - Exception
@@ -188,37 +188,40 @@
 - چند دستگاه برای یک کاربر — با اینترنت و بدون اینترنت
 - Wave 2 — bugfix + harden
 - Shipped
-- share_repository.dart
+- auth_service.py
 - Morning checklist
-- soft_ap_ssid.dart
-- phone_validator.dart
+- provisioning_repository.dart
 - Pass 9 — Web frontend TypeScript sanity
 - Pass 10 — Multi-device via API (local-test)
 - String?
-- ui_style_provider.dart
-- offline_device_cache_test.dart
+- device_shares_screen.dart
+- env.py
 - main.py
 - AppLocalizations
-- env.py
+- [id]/page.tsx
 - Phase 0 — SoftAP → LAN → cloud smoke
 - Production / pilot deploy
+- api_session_test.dart
 - SMS OTP
 - QR / deep-link claim
 - Wave 3 — Pilot-first platform completion
-- locale_provider.dart
+- dependencies.py
+- soft_ap_ssid.dart
+- bool?
+- schemas/user.py
 - PASS_MOBILE_HUNT2 — Re-hunt + fixes
 
 ## God Nodes (most connected - your core abstractions)
 1. `User` - 50 edges
 2. `Device` - 42 edges
-3. `Base` - 28 edges
-4. `Win32Window` - 24 edges
-5. `UUIDMixin` - 23 edges
-6. `SharePermission` - 23 edges
-7. `SoftApWifiPlugin` - 23 edges
-8. `Household` - 22 edges
-9. `api` - 22 edges
-10. `TimestampMixin` - 19 edges
+3. `SoftApWifiPlugin` - 31 edges
+4. `Base` - 28 edges
+5. `SharePermission` - 24 edges
+6. `MQTTService` - 24 edges
+7. `Win32Window` - 24 edges
+8. `UUIDMixin` - 23 edges
+9. `Household` - 22 edges
+10. `api` - 22 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Share via Phone Number` --semantically_similar_to--> `Sharing`  [INFERRED] [semantically similar]
@@ -251,7 +254,7 @@
 - **Real-time State Pipeline** — product_spec_md_device, api_contract_md_mqtt_tele_state, agents_md_fastapi_backend, api_contract_md_ws_device_state [INFERRED 0.95]
 - **smartplug Multi-Platform Application Targets** — mobile_linux_cmakelists_smartplug_binary, mobile_windows_cmakelists_smartplug_binary, mobile_web_index_html_smartplug [INFERRED 0.95]
 
-## Communities (208 total, 34 thin omitted)
+## Communities (211 total, 36 thin omitted)
 
 ### Community 0 - "win32_window.cpp"
 Cohesion: 0.16
@@ -259,11 +262,11 @@ Nodes (15): wchar_t, Scale(), Create, Destroy, SetQuitOnClose, Show, UpdateTheme
 
 ### Community 1 - "app_localizations.dart"
 Cohesion: 0.01
-Nodes (315): app_localizations_en.dart, app_localizations_fa.dart, accept, accessLabel, addAnotherDevice, addDevice, addShare, allDevices (+307 more)
+Nodes (339): app_localizations_en.dart, app_localizations_fa.dart, accept, accessLabel, addAnotherDevice, addDevice, addShare, allDevices (+331 more)
 
 ### Community 2 - "AppDelegate"
 Cohesion: 0.06
-Nodes (27): Cocoa, Flutter, FlutterAppDelegate, FlutterImplicitEngineBridge, FlutterImplicitEngineDelegate, FlutterMacOS, FlutterPluginRegistry, FlutterSceneDelegate (+19 more)
+Nodes (28): Cocoa, Flutter, flutter_secure_storage_macos, FlutterAppDelegate, FlutterImplicitEngineBridge, FlutterImplicitEngineDelegate, FlutterMacOS, FlutterPluginRegistry (+20 more)
 
 ### Community 3 - "Docker Compose DB Service (postgres:15-alpine)"
 Cohesion: 0.40
@@ -271,11 +274,11 @@ Nodes (5): Docker Compose App Service (FastAPI uvicorn), Docker Compose DB Servi
 
 ### Community 4 - "app_localizations_en.dart"
 Cohesion: 0.01
-Nodes (302): app_localizations.dart, accept, accessLabel, addAnotherDevice, addDevice, addShare, allDevices, apCheckConnection (+294 more)
+Nodes (326): app_localizations.dart, accept, accessLabel, addAnotherDevice, addDevice, addShare, allDevices, apCheckConnection (+318 more)
 
 ### Community 5 - "[locale]/login/page.tsx"
-Cohesion: 0.25
-Nodes (12): DeviceSharesPage(), MySharesPage(), LoginPageContent(), Input, InputProps, formatPhoneError(), isValidE164(), isValidIranMobileInput() (+4 more)
+Cohesion: 0.12
+Nodes (25): AddDevicePage(), Step, STEPS, EVENT_COLORS, DeviceSharesPage(), MySharesPage(), LoginPageContent(), Button() (+17 more)
 
 ### Community 6 - "device_models.dart"
 Cohesion: 0.08
@@ -290,24 +293,24 @@ Cohesion: 0.07
 Nodes (42): request(), tryRefresh(), AdminDeviceCreateRequest, AdminDeviceListResponse, AdminDeviceUpdateRequest, AdminEventListResponse, AdminHouseholdListResponse, AdminHouseholdMember (+34 more)
 
 ### Community 9 - "navigation.ts"
-Cohesion: 0.09
-Nodes (24): AdminLayout(), AdminLoginPage(), AuthLayout(), metadata, vazirmatn, Providers(), HelpPanel(), HelpPanelProps (+16 more)
+Cohesion: 0.13
+Nodes (16): AdminLayout(), AdminLoginPage(), AuthLayout(), HelpPanel(), HelpPanelProps, SECTION_KEYS, LanguageSwitcher(), links (+8 more)
 
 ### Community 10 - "websocket_client.dart"
-Cohesion: 0.07
-Nodes (27): _channel, connect, _controller, data, deviceId, disconnect, dispose, _disposed (+19 more)
+Cohesion: 0.06
+Nodes (33): dart:async, dart:convert, dart:io, _channel, connect, _connection, _controller, data (+25 more)
 
 ### Community 11 - "MQTTService"
-Cohesion: 0.10
-Nodes (9): MQTTService, UUID, Invoke all registered state-change callbacks., Publish a control command to a device. Publishes to ``cmnd/{serial}/{command}``…, Publish a JSON payload. No-op when the broker is disconnected., Avoid broker kicks when lab + VPS APIs share the same configured id., Manages the async MQTT connection and message routing., _unique_client_id() (+1 more)
+Cohesion: 0.09
+Nodes (13): MQTTService, PowerCommandPending, Exception, UUID, Async MQTT client service using gmqtt. Connects to the cloud MQTT broker,…, Invoke all registered state-change callbacks., Publish a control command to a device. Publishes to ``cmnd/{serial}/{command}``…, Publish a JSON payload. No-op when the broker is disconnected. (+5 more)
 
-### Community 12 - "onboarding_screen.dart"
-Cohesion: 0.14
-Nodes (14): ../../../core/constants/device_endpoints.dart, body, build, createState, dispose, _finish, icon, _index (+6 more)
+### Community 12 - "soft_ap_wifi_test.dart"
+Cohesion: 0.17
+Nodes (11): SoftApWifiException, main, channel, main, messenger, scanError, package:flutter/services.dart, package:flutter_test/flutter_test.dart (+3 more)
 
 ### Community 13 - "soft_ap_wifi.dart"
-Cohesion: 0.10
-Nodes (20): _channel, code, connect, currentSsid, disconnect, hasInternet, isDeviceReachable, message (+12 more)
+Cohesion: 0.09
+Nodes (22): _channel, code, connect, currentSsid, disconnect, hasInternet, isDeviceReachable, message (+14 more)
 
 ### Community 14 - "auth_provider.dart"
 Cohesion: 0.08
@@ -319,15 +322,15 @@ Nodes (22): FlPluginRegistry, FlView, GApplication, gboolean, gchar, GObject, Gt
 
 ### Community 16 - "app_localizations_fa.dart"
 Cohesion: 0.01
-Nodes (301): accept, accessLabel, addAnotherDevice, addDevice, addShare, allDevices, apCheckConnection, apConnectBody (+293 more)
+Nodes (325): accept, accessLabel, addAnotherDevice, addDevice, addShare, allDevices, apCheckConnection, apChooseHousehold (+317 more)
 
-### Community 17 - "[id]/page.tsx"
+### Community 17 - "dashboard/page.tsx"
 Cohesion: 0.14
-Nodes (17): DashboardPage(), DeviceDetailPage(), DashboardDeviceCard(), DashboardDeviceCardProps, relativeTime(), DeviceCard(), DeviceCardProps, PowerToggle() (+9 more)
+Nodes (17): DashboardPage(), EnrichedEvent, EVENT_COLORS, DashboardDeviceCard(), DashboardDeviceCardProps, relativeTime(), DeviceCard(), DeviceCardProps (+9 more)
 
 ### Community 18 - "ap_setup_screen.dart"
 Cohesion: 0.03
-Nodes (67): ../../../core/network/nearby_wifi.dart, ../../../core/network/soft_ap_ssid.dart, ../../../core/network/soft_ap_wifi.dart, ../../../data/models/provisioning_models.dart, provisioningProvider, _apReady, ApSetupScreen, _ApSetupScreenState (+59 more)
+Nodes (73): ../../../core/network/nearby_wifi.dart, ../../../core/network/soft_ap_ssid.dart, ../../../core/network/soft_ap_wifi.dart, ../../../data/models/provisioning_models.dart, _apReady, _bottomNav, build, _buildConnectToAp (+65 more)
 
 ### Community 19 - "devDependencies"
 Cohesion: 0.05
@@ -335,43 +338,43 @@ Nodes (37): eslint, eslint-config-next, dependencies, next, next-intl, react, re
 
 ### Community 20 - "provisioning_provider.dart"
 Cohesion: 0.06
-Nodes (35): ../../data/repositories/provisioning_repository.dart, household_provider.dart, build, cancelCloudWait, claimDevice, claimedDeviceId, clearError, _cloudWaitEpoch (+27 more)
+Nodes (36): ../../data/repositories/provisioning_repository.dart, household_provider.dart, build, cancelCloudWait, claimDevice, claimedDeviceId, clearError, _cloudWaitEpoch (+28 more)
 
 ### Community 21 - "device_list_provider.dart"
-Cohesion: 0.09
-Nodes (22): ../../core/storage/offline_device_cache.dart, isDevLoginBypassPhone, kDevLoginBypassCode, kDevLoginBypassPhones, applyLiveUpdate, _applyServerList, build, _cacheLanIps (+14 more)
+Cohesion: 0.06
+Nodes (32): ../../core/storage/offline_device_cache.dart, ../../data/models/device_models.dart, ../../data/repositories/device_repository.dart, isDevLoginBypassPhone, kDevLoginBypassCode, kDevLoginBypassPhones, applyLiveUpdate, build (+24 more)
 
 ### Community 22 - "Base"
-Cohesion: 0.26
-Nodes (16): AutomationRule, BaleChatLink, Maps an E.164 phone to a Bale chat_id for OTP delivery via @bot., Base, SoftDeleteMixin, TimestampMixin, UUIDMixin, DeviceEvent (+8 more)
+Cohesion: 0.34
+Nodes (13): AutomationRule, BaleChatLink, Maps an E.164 phone to a Bale chat_id for OTP delivery via @bot., Base, SoftDeleteMixin, TimestampMixin, UUIDMixin, DeviceNetworkConfig (+5 more)
 
 ### Community 23 - "devices.py"
-Cohesion: 0.10
-Nodes (50): _broadcast_state(), control_device(), create_device_pairing_token(), create_local_test_device(), create_provisioning_pairing_token(), delete_device(), _device_to_response(), get_device() (+42 more)
+Cohesion: 0.11
+Nodes (46): _broadcast_state(), control_device(), create_device_pairing_token(), create_provisioning_pairing_token(), delete_device(), _device_to_response(), get_device(), get_device_state() (+38 more)
 
 ### Community 24 - "از اینجا شروع کنید — راهنمای جامع SmartPlug"
 Cohesion: 0.09
 Nodes (23): از اینجا شروع کنید — راهنمای جامع SmartPlug, اسکریپت‌های آماده, الف) MQTT محلی (Mosquitto داخل Docker), انتشار روی VPS, انتشار وضعیت آزمایشی (local), ب) MQTT روی VPS (بروکر از راه دور), حالت MQTT: محلی یا VPS, روش الف — از پنل کاربر (سریال واقعی) (+15 more)
 
-### Community 25 - "device_shares_screen.dart"
-Cohesion: 0.10
-Nodes (20): deviceShareListProvider, build, _buildCreateForm, _confirmRevoke, createState, _creating, deviceId, DeviceSharesScreen (+12 more)
+### Community 25 - "bale_service.py"
+Cohesion: 0.20
+Nodes (18): _api(), BaleNotLinkedError, _bot_username(), enabled(), get_chat_id_for_phone(), _handle_update(), poll_updates_loop(), Any (+10 more)
 
-### Community 26 - "device_detail_screen.dart"
-Cohesion: 0.05
-Nodes (41): ConsumerWidget, deviceControlProvider, build, canChangeWifi, _ControlTab, createState, device, deviceId (+33 more)
+### Community 26 - "home_screen.dart"
+Cohesion: 0.08
+Nodes (35): build, SmartPlugApp, authProvider, localeProvider, wsProvider, initState, build, build (+27 more)
 
 ### Community 27 - "compilerOptions"
 Cohesion: 0.07
 Nodes (28): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+20 more)
 
 ### Community 28 - "routers/admin.py"
-Cohesion: 0.17
-Nodes (35): AdminDeviceCreateRequest, AdminDeviceUpdateRequest, AdminPairingTokenRequest, User, admin_create_device(), admin_create_pairing_token(), admin_list_devices(), admin_list_events() (+27 more)
+Cohesion: 0.16
+Nodes (34): AdminDeviceCreateRequest, AdminDeviceUpdateRequest, AdminPairingTokenRequest, admin_create_device(), admin_create_pairing_token(), admin_list_devices(), admin_list_events(), admin_list_households() (+26 more)
 
 ### Community 29 - "sms_service.py"
-Cohesion: 0.15
-Nodes (15): AmootSmsProvider, BaleOtpProvider, get_provider_for_channel(), get_sms_provider(), LogSmsProvider, MeliPayamakSmsProvider, OTP delivery (SMS / Bale). Development: logs the code (console print).…, Per-request channel: bale | sms (Melipayamak). Falls back to log if… (+7 more)
+Cohesion: 0.14
+Nodes (16): AmootSmsProvider, BaleOtpProvider, get_provider_for_channel(), get_sms_provider(), LogSmsProvider, MeliPayamakSmsProvider, OTP delivery (SMS / Bale). Development: logs the code (console print).…, Per-request channel: bale | sms (Melipayamak). Falls back to log if… (+8 more)
 
 ### Community 30 - "SmartPlug Production Deployment Guide"
 Cohesion: 0.06
@@ -379,7 +382,7 @@ Nodes (35): Application, Backend (`/opt/smartplug/backend/.env`), Database backu
 
 ### Community 31 - "households.py"
 Cohesion: 0.21
-Nodes (21): Household, create_household(), delete_household(), get_household(), list_households(), AsyncSession, delete, get (+13 more)
+Nodes (20): Household, create_household(), delete_household(), get_household(), list_households(), AsyncSession, delete, get (+12 more)
 
 ### Community 32 - "Start Here — SmartPlug Setup Guide"
 Cohesion: 0.10
@@ -393,9 +396,9 @@ Nodes (17): ../../data/models/event_models.dart, ../../data/repositories/event_r
 Cohesion: 0.12
 Nodes (17): Flutter Default App Icon (blue geometric F logo on white), iOS AppIcon Asset Catalog (AppIcon.appiconset), Icon-App-1024x1024@1x (iOS marketing / App Store), Icon-App-20x20@1x (iPad notification), Icon-App-20x20@2x (iPhone/iPad notification), Icon-App-20x20@3x (iPhone notification), Icon-App-29x29@1x (iPad settings), Icon-App-29x29@2x (iPhone/iPad settings) (+9 more)
 
-### Community 36 - "app_router.dart"
-Cohesion: 0.09
-Nodes (21): app_route_observer.dart, GoRouter, refresh, _rootNavigatorKey, NavigatorState, ../presentation/providers/auth_provider.dart, ../presentation/screens/device_detail/device_detail_screen.dart, ../presentation/screens/events/event_history_screen.dart (+13 more)
+### Community 36 - "package:flutter_riverpod/flutter_riverpod.dart"
+Cohesion: 0.06
+Nodes (34): app_route_observer.dart, ../core/storage/secure_storage.dart, GoRouter, build, createState, SplashScreen, _SplashScreenState, refresh (+26 more)
 
 ### Community 37 - "MQTT محلی در مقابل VPS"
 Cohesion: 0.12
@@ -443,11 +446,11 @@ Nodes (13): ../../core/utils/date_formatter.dart, eventListProvider, build, crea
 
 ### Community 48 - "device_http_client.dart"
 Cohesion: 0.06
-Nodes (34): Client, ../constants/device_endpoints.dart, ../../../data/models/control_path.dart, ../../data/repositories/device_repository.dart, device_http_client.dart, _cloud, ControlPathResolver, _forcedPath (+26 more)
+Nodes (33): Client, ../constants/device_endpoints.dart, ../../../data/models/control_path.dart, device_http_client.dart, _cloud, ControlPathResolver, _forcedPath, _http (+25 more)
 
 ### Community 49 - "api_client.dart"
-Cohesion: 0.17
-Nodes (11): ../../core/constants/api_constants.dart, dart:convert, ../../data/models/api_error.dart, _client, _headers, instance, _request, _tryRefresh (+3 more)
+Cohesion: 0.09
+Nodes (20): ../../core/constants/api_constants.dart, ../../data/models/api_error.dart, ../../data/repositories/household_repository.dart, Future, _client, _headers, instance, _refresh (+12 more)
 
 ### Community 50 - "file.svg Static Asset"
 Cohesion: 0.29
@@ -462,24 +465,24 @@ Cohesion: 0.10
 Nodes (20): AppTheme, classic, error, light, mistInk, mistOnGold, mistPrimary, mistSurface (+12 more)
 
 ### Community 53 - "routers/auth.py"
-Cohesion: 0.19
-Nodes (22): AdminPasswordLoginRequest, admin_password_login(), AsyncSession, post, Username/password login for the admin panel (env ADMIN_USERNAME/PASSWORD)., refresh_token_endpoint(), _resolve_phone(), send_otp() (+14 more)
+Cohesion: 0.18
+Nodes (24): AdminPasswordLoginRequest, admin_password_login(), AsyncSession, post, Username/password login for the admin panel (env ADMIN_USERNAME/PASSWORD)., refresh_token_endpoint(), _resolve_phone(), send_otp() (+16 more)
 
 ### Community 54 - "secure_storage.dart"
-Cohesion: 0.08
-Nodes (23): _accessTokenKey, async, clear, clearDeviceLanIp, deviceLanIp, deviceLocalToken, _lanIpKey, lastControlPath (+15 more)
+Cohesion: 0.06
+Nodes (30): _accessTokenKey, async, clear, clearDeviceLanIp, clearPendingClaimQuery, deviceLanIp, deviceLocalToken, _lanIpKey (+22 more)
 
-### Community 55 - "shares.py"
-Cohesion: 0.12
-Nodes (32): SharePermission, DevOtpResponse, get_dev_otp(), AsyncSession, BaseModel, get, create_share(), incoming_shares() (+24 more)
+### Community 55 - "User"
+Cohesion: 0.18
+Nodes (24): User, create_share(), incoming_shares(), list_shares(), AsyncSession, delete, get, patch (+16 more)
 
-### Community 56 - "provisioning_repository.dart"
-Cohesion: 0.05
-Nodes (36): ../../core/constants/app_constants.dart, ../../core/network/api_client.dart, ../../core/network/device_ap_client.dart, ApiClient, _api, AuthRepository, refresh, sendOtp (+28 more)
+### Community 56 - "share_repository.dart"
+Cohesion: 0.18
+Nodes (10): accept, _api, create, decline, listDeviceShares, listIncoming, listMyShares, revoke (+2 more)
 
 ### Community 57 - "ws_provider.dart"
 Cohesion: 0.12
-Nodes (17): ../../core/network/websocket_client.dart, WebSocketClient, build, _client, connect, disconnect, _handleMessage, isConnected (+9 more)
+Nodes (16): ../../core/network/websocket_client.dart, WebSocketClient, build, _client, _connectionSubscription, disconnect, isConnected, reconnectAfterLogin (+8 more)
 
 ### Community 58 - "AGENTS.md — MQTT-Mobile-WEB"
 Cohesion: 0.13
@@ -490,8 +493,8 @@ Cohesion: 0.24
 Nodes (9): _In_, _In_opt_, wWinMain(), string, wchar_t, CreateAndAttachConsole(), GetCommandLineArguments(), Utf8FromUtf16() (+1 more)
 
 ### Community 60 - "ws.py"
-Cohesion: 0.16
-Nodes (13): _parse_uuids(), UUID, websocket, WebSocket endpoint for real-time device state push. Clients connect with a JWT…, _resolve_device_ids(), websocket_endpoint(), UUID, WebSocket (+5 more)
+Cohesion: 0.15
+Nodes (14): _parse_uuids(), UUID, websocket, WebSocket endpoint for real-time device state push. Clients connect with a JWT…, _resolve_device_ids(), websocket_endpoint(), decode_token(), UUID (+6 more)
 
 ### Community 61 - "Fixed this pass"
 Cohesion: 0.22
@@ -506,16 +509,16 @@ Cohesion: 0.20
 Nodes (9): AppConstants, defaultPageSize, httpTimeout, otpExpireSeconds, otpLength, otpRetryAfterSeconds, wsReconnectDelay, static const Duration (+1 more)
 
 ### Community 64 - "share_provider.dart"
-Cohesion: 0.09
-Nodes (24): AsyncNotifier, ../../../data/models/share_models.dart, ../../data/repositories/share_repository.dart, List, DeviceDetailNotifier, HouseholdListNotifier, accept, build (+16 more)
+Cohesion: 0.06
+Nodes (34): AsyncNotifier, ../../../data/models/share_models.dart, ../../data/repositories/share_repository.dart, List, Map, DeviceEvent, deviceId, events (+26 more)
 
 ### Community 65 - "Tables"
 Cohesion: 0.15
 Nodes (13): `automation_rules` (future), `device_events`, `device_network_config`, `device_states`, `devices`, `household_members`, `households`, `otp_codes` (+5 more)
 
-### Community 66 - "package:flutter_riverpod/flutter_riverpod.dart"
-Cohesion: 0.07
-Nodes (33): ../../core/theme/app_theme.dart, Household, build, SmartPlugApp, localeProvider, incomingShareListProvider, _HelpSection, _sections (+25 more)
+### Community 66 - "package:flutter/material.dart"
+Cohesion: 0.04
+Nodes (44): Color, CustomPainter, IconData, _ControlPathChip, _InfoTab, _ReadingsTab, HelpScreen, _OnboardPage (+36 more)
 
 ### Community 67 - "راه‌اندازی سریع با Docker"
 Cohesion: 0.20
@@ -525,9 +528,9 @@ Nodes (10): راه‌اندازی سریع با Docker, عیب‌یابی, مس�
 Cohesion: 0.12
 Nodes (15): alreadyLinked, alreadyRegistered, badToken, false, isFatalRegisterError, localizeProvisionError, mapProvisionException, missingSerial (+7 more)
 
-### Community 69 - "device_detail_provider.dart"
-Cohesion: 0.18
-Nodes (10): dart:async, ../../data/models/device_models.dart, applyLiveUpdate, build, _deviceId, fetch, _fetchGen, refresh (+2 more)
+### Community 69 - "offline_device_cache_test.dart"
+Cohesion: 0.25
+Nodes (7): _dev, householdId, id, main, serial, package:smartplug/core/storage/offline_device_cache.dart, package:smartplug/data/models/device_models.dart
 
 ### Community 70 - "Pass 6"
 Cohesion: 0.40
@@ -537,29 +540,29 @@ Nodes (4): Also fixed overnight, Fixed, Open, Pass 6
 Cohesion: 0.40
 Nodes (4): After pilot green, Done, Remaining after Wave 3, You still do on phone
 
-### Community 72 - "dashboard/page.tsx"
-Cohesion: 0.16
-Nodes (13): EnrichedEvent, EVENT_COLORS, AddDevicePage(), Step, STEPS, EVENT_COLORS, HouseholdSelector(), HouseholdSelectorProps (+5 more)
+### Community 72 - "provisioningProvider"
+Cohesion: 0.09
+Nodes (32): ConsumerState, ConsumerStatefulWidget, deviceListProvider, householdListProvider, _preferredHouseholdId, provisioningProvider, _handleMessage, didPopNext (+24 more)
 
 ### Community 73 - "date_formatter.dart"
 Cohesion: 0.29
 Nodes (6): date, diff, formatDateTime, formatRelativeTime, now, package:intl/intl.dart
 
-### Community 74 - "bale_service.py"
-Cohesion: 0.24
-Nodes (16): _api(), _bot_username(), enabled(), get_chat_id_for_phone(), _handle_update(), poll_updates_loop(), Any, AsyncSession (+8 more)
+### Community 74 - "4. P2 bugs (confirmed)"
+Cohesion: 0.06
+Nodes (35): 1. Honest coverage: did we test the whole algorithm?, 2. Severity legend, 3. P1 bugs (confirmed), 4. P2 bugs (confirmed), 5. Missing logic / gaps (not always a crash, but incomplete algorithm), 6.1 Auth, 6.2 SoftAP provision, 6.3 Claim (+27 more)
 
 ### Community 75 - "Product Specification — Smart Plug Platform"
 Cohesion: 0.11
 Nodes (18): Share via Phone Number, Sharing REST API, share_permissions table, 1. Overview, 2. Target users, 3. Entities, 4. Features (v1), 5. Non-goals (explicitly excluded in v1) (+10 more)
 
-### Community 76 - "link_device_screen.dart"
-Cohesion: 0.08
-Nodes (27): ../../../data/models/household_models.dart, ../../data/repositories/household_repository.dart, build, create, delete, _fetch, householdListProvider, refresh (+19 more)
+### Community 76 - "claim_device_screen.dart"
+Cohesion: 0.04
+Nodes (51): ../../core/theme/app_theme.dart, ../../../data/models/household_models.dart, Household, _e164Pattern, formatPhoneError, isValidE164, normalizePhone, null (+43 more)
 
-### Community 77 - "package:flutter/material.dart"
+### Community 77 - "device_detail_screen.dart"
 Cohesion: 0.05
-Nodes (37): Color, CustomPainter, IconData, _ControlPathChip, _InfoTab, _ReadingsTab, HelpScreen, _OnboardPage (+29 more)
+Nodes (45): ConsumerWidget, deviceControlProvider, deviceDetailProvider, connect, build, canChangeWifi, _confirmRemove, _ControlTab (+37 more)
 
 ### Community 78 - "AGENTS.md"
 Cohesion: 0.15
@@ -574,8 +577,8 @@ Cohesion: 0.25
 Nodes (8): استقرار روی VPS, عیب‌یابی, چه چیزی روی سرور بالا می‌آید؟, ۱. روی VPS, ۲. ورود و تست بدون سخت‌افزار, ۳. دستگاه واقعی (ESP) به MQTT سرور, ۴. اگر Mosquitto از قبل روی VPS نصب است, ۵. فایروال و Mosquitto میزبان
 
 ### Community 81 - "household_shares_screen.dart"
-Cohesion: 0.10
-Nodes (21): class, ../../../core/utils/phone_validator.dart, householdShareListProvider, build, _buildCreateForm, createState, _creating, dispose (+13 more)
+Cohesion: 0.11
+Nodes (17): class, ../../../core/utils/phone_validator.dart, _buildCreateForm, createState, _creating, dispose, _handleCreate, householdId (+9 more)
 
 ### Community 82 - "Device Provisioning Sequence"
 Cohesion: 0.06
@@ -598,8 +601,8 @@ Cohesion: 0.29
 Nodes (7): API (برای اتوماسیون), ایجاد توکن جفت‌سازی, بخش‌ها, ثبت سریال کارخانه, دسترسی, راهنمای پنل مدیریت پلتفرم, نکات
 
 ### Community 88 - "api"
-Cohesion: 0.14
-Nodes (11): SECTION_IDS, Button(), ButtonProps, Size, sizes, Variant, variants, Card() (+3 more)
+Cohesion: 0.19
+Nodes (5): SECTION_IDS, Card(), CardProps, Spinner(), api
 
 ### Community 90 - "Device Registration Flow"
 Cohesion: 0.06
@@ -622,8 +625,8 @@ Cohesion: 0.40
 Nodes (4): CORS_ORIGINS, NEXT_PUBLIC_API_URL, NEXT_PUBLIC_DEFAULT_LOCALE, vps-up.sh script
 
 ### Community 95 - "SoftApWifiPlugin"
-Cohesion: 0.07
-Nodes (27): BinaryMessenger, ConnectivityManager, FlutterActivity, FlutterEngine, MethodCall, MethodCallHandler, MethodChannel, IntArray (+19 more)
+Cohesion: 0.06
+Nodes (30): BinaryMessenger, ConnectivityManager, Context, FlutterActivity, FlutterEngine, Intent, MethodCall, MethodCallHandler (+22 more)
 
 ### Community 96 - "Dart Analyzer Configuration"
 Cohesion: 0.67
@@ -638,20 +641,20 @@ Cohesion: 0.14
 Nodes (13): deviceDefaultLanIp, DeviceHttpPaths, info, power, sellerMqttDevicePassword, sellerMqttDeviceUser, sellerMqttHost, sellerMqttPort (+5 more)
 
 ### Community 107 - "device_control_provider.dart"
-Cohesion: 0.07
-Nodes (40): @Deprecated, ../../core/network/control_path_resolver.dart, device_detail_provider.dart, device_list_provider.dart, _applyOptimisticUpdate, build, clearError, DeviceControlNotifier (+32 more)
+Cohesion: 0.09
+Nodes (21): @Deprecated, ../../core/network/control_path_resolver.dart, device_detail_provider.dart, device_list_provider.dart, ControlPath, ControlPathLabel, ControlResult, path (+13 more)
 
-### Community 126 - "claim_device_screen.dart"
-Cohesion: 0.10
-Nodes (20): ConsumerState, ConsumerStatefulWidget, HomeScreen, _HomeScreenState, ClaimDeviceScreen, _ClaimDeviceScreenState, createState, dispose (+12 more)
+### Community 126 - "login_screen.dart"
+Cohesion: 0.11
+Nodes (19): build, _buildOtpStep, _buildPhoneStep, _channel, _countdown, createState, dispose, _error (+11 more)
 
-### Community 127 - "Device"
-Cohesion: 0.19
-Nodes (25): get_current_user(), AsyncSession, User, require_device_permission(), require_platform_admin(), Device, HouseholdMember, list_devices() (+17 more)
+### Community 127 - "auth.tsx"
+Cohesion: 0.17
+Nodes (10): metadata, vazirmatn, Providers(), AuthContext, AuthContextType, AuthProvider(), decodeToken(), User (+2 more)
 
-### Community 128 - "home_screen.dart"
-Cohesion: 0.05
-Nodes (43): ../../../core/storage/secure_storage.dart, authProvider, createState, didChangeDependencies, dispose, _searchQuery, _selectedHouseholdId, _subscribedRoute (+35 more)
+### Community 128 - "onboarding_screen.dart"
+Cohesion: 0.12
+Nodes (18): ../../../core/constants/device_endpoints.dart, _PreferredPathPicker, _PreferredPathPickerState, body, build, createState, dispose, _finish (+10 more)
 
 ### Community 129 - "device_service.py"
 Cohesion: 0.27
@@ -685,21 +688,21 @@ Nodes (10): bool get, ApiError, detail, isConflict, isNotFound, isRateLimited, i
 Cohesion: 0.18
 Nodes (11): 1. Configure environment, 2. Start the stack, 3. Verify services, 4. Test MQTT, 5. Register a device, 6. Stop, Persian guide, Prerequisites (+3 more)
 
-### Community 144 - "control_path.dart"
-Cohesion: 0.40
-Nodes (5): ControlPath, ControlPathLabel, ControlResult, path, power
+### Community 144 - "Device"
+Cohesion: 0.24
+Nodes (22): require_device_permission(), Device, DeviceEvent, HouseholdMember, create_local_test_device(), link_device(), One-click virtual plug for local testing (no hardware required)., get_device_shares() (+14 more)
 
-### Community 145 - "auth_service.py"
-Cohesion: 0.29
-Nodes (13): create_access_token(), create_otp(), create_refresh_token(), decode_token(), generate_otp(), _get_or_create_user(), issue_tokens(), AsyncSession (+5 more)
+### Community 145 - "ui_style_provider.dart"
+Cohesion: 0.22
+Nodes (8): ../../core/theme/ui_style.dart, build, _pinClassic, setStyle, _uiStyleKey, UiStyleNotifier, uiStyleProvider, Notifier
 
 ### Community 146 - "Pass 8 — Household-scope share E2E (backend, curl)"
 Cohesion: 0.22
 Nodes (8): IDs (this run), Notes / gotchas, Pass 8 — Household-scope share E2E (backend, curl), Phones used, Raw artifact, Repro (curl outline), Result: **PASS** (all checks green), vs Pass 7 (device scope)
 
-### Community 150 - "event_models.dart"
-Cohesion: 0.14
-Nodes (13): Map, DeviceEvent, deviceId, events, fromJson, id, initiator, initiatorId (+5 more)
+### Community 150 - "String get"
+Cohesion: 0.40
+Nodes (5): AppUiStyle, AppUiStyleX, fromStorage, storageValue, String get
 
 ### Community 151 - "Flash SmartPlug firmware"
 Cohesion: 0.33
@@ -710,8 +713,8 @@ Cohesion: 0.14
 Nodes (13): Batch A notes (2026-11-15) — setup survival, Batch B notes (2026-11-15) — list truth, Batch C notes (2026-11-15) — copy EN/FA, Batch D notes (2026-11-15) — control / offline UX, Fix batches (suggested loop), Hunt path (order we walk every loop), Notes from field (prior sessions), P0 — Blocks real use (fix first) (+5 more)
 
 ### Community 156 - "nearby_wifi.dart"
-Cohesion: 0.17
-Nodes (11): bySsid, frequency, fromMap, is24g, is5g, list, mergeWifiScans, NearbyWifi (+3 more)
+Cohesion: 0.14
+Nodes (13): _bandPriority, bySsid, frequency, fromMap, is24g, is5g, isSelectable, list (+5 more)
 
 ### Community 157 - "SmartPlug ESP8266 firmware"
 Cohesion: 0.40
@@ -813,21 +816,17 @@ Nodes (3): Focus, Then Wave 3, Wave 2 — bugfix + harden
 Cohesion: 0.18
 Nodes (10): 1. Mobile onboarding — households & sharing, 2. Web shares / incoming polish, 3. Backend `GET /devices/{id}` role for sharees, 4. Morning checklist doc, 5. Flutter analyze, Manual verify, Not in this pass, Pass 4 — overnight polish (+2 more)
 
-### Community 187 - "share_repository.dart"
-Cohesion: 0.18
-Nodes (10): accept, _api, create, decline, listDeviceShares, listIncoming, listMyShares, revoke (+2 more)
+### Community 187 - "auth_service.py"
+Cohesion: 0.35
+Nodes (11): OtpCode, create_access_token(), create_otp(), create_refresh_token(), generate_otp(), _get_or_create_user(), AsyncSession, User (+3 more)
 
 ### Community 188 - "Morning checklist"
 Cohesion: 0.20
 Nodes (9): 1. Install mobile APK (phone on USB / wireless adb), 2. Start stack (if not running), 3. Mobile smoke (10 min), 4. Web smoke (5 min), 5. Backend quick check (sharee role), 6. Read overnight output, 7. Disk note, 8. When happy (+1 more)
 
-### Community 189 - "soft_ap_ssid.dart"
-Cohesion: 0.22
-Nodes (8): endsWith, hex, s, serialMatchesSoftApTail, softApSsidFromSerial, softApTailFromSsid, t, tail
-
-### Community 190 - "phone_validator.dart"
-Cohesion: 0.22
-Nodes (8): _e164Pattern, formatPhoneError, isValidE164, normalizePhone, null, p, trimmed, return
+### Community 189 - "provisioning_repository.dart"
+Cohesion: 0.05
+Nodes (37): ../../core/constants/app_constants.dart, ../../core/network/api_client.dart, ../../core/network/device_ap_client.dart, ApiClient, _api, AuthRepository, refresh, sendOtp (+29 more)
 
 ### Community 191 - "Pass 9 — Web frontend TypeScript sanity"
 Cohesion: 0.22
@@ -837,25 +836,25 @@ Nodes (8): Command, `device.permission` grep, Graphify, Intentional `permission`
 Cohesion: 0.25
 Nodes (7): Devices after pass, Household IDs, Notes / gotchas, Pass 10 — Multi-device via API (local-test), Phones used, Repro (curl outline), Result: **PASS** (multi-device + household filter)
 
-### Community 194 - "ui_style_provider.dart"
-Cohesion: 0.15
-Nodes (12): ../../core/theme/ui_style.dart, AppUiStyle, AppUiStyleX, fromStorage, storageValue, build, _pinClassic, setStyle (+4 more)
+### Community 194 - "device_shares_screen.dart"
+Cohesion: 0.10
+Nodes (20): deviceShareListProvider, build, _buildCreateForm, _confirmRevoke, createState, _creating, deviceId, DeviceSharesScreen (+12 more)
 
-### Community 195 - "offline_device_cache_test.dart"
-Cohesion: 0.15
-Nodes (11): _dev, householdId, id, main, serial, main, package:flutter_test/flutter_test.dart, package:smartplug/core/network/nearby_wifi.dart (+3 more)
+### Community 195 - "env.py"
+Cohesion: 0.60
+Nodes (3): do_run_migrations(), run_async_migrations(), run_migrations_online()
 
 ### Community 196 - "main.py"
-Cohesion: 0.11
-Nodes (14): Settings, get_db(), AppException, Exception, FastAPI, register_exception_handlers(), configure_logging(), lifespan() (+6 more)
+Cohesion: 0.12
+Nodes (14): Settings, AppException, Exception, FastAPI, register_exception_handlers(), configure_logging(), lifespan(), FastAPI (+6 more)
 
 ### Community 197 - "AppLocalizations"
 Cohesion: 0.40
 Nodes (6): LocalizationsDelegate, AppLocalizations, _AppLocalizationsDelegate, AppLocalizationsEn, AppLocalizationsFa, of
 
-### Community 198 - "env.py"
-Cohesion: 0.60
-Nodes (3): do_run_migrations(), run_async_migrations(), run_migrations_online()
+### Community 198 - "[id]/page.tsx"
+Cohesion: 0.31
+Nodes (6): DeviceDetailPage(), PowerToggle(), PowerToggleProps, useDeviceWebSocket(), UseWebSocketResult, WS_BASE
 
 ### Community 199 - "Phase 0 — SoftAP → LAN → cloud smoke"
 Cohesion: 0.29
@@ -864,6 +863,10 @@ Nodes (6): Cloud path, LAN path, Pass criteria, Phase 0 — SoftAP → LAN → c
 ### Community 200 - "Production / pilot deploy"
 Cohesion: 0.29
 Nodes (6): Buyer runbook (one page), Constraint on current VPS (`<VPS_PUBLIC_IP>`), Mobile, Pilot compose (recommended), Production / pilot deploy, SMS
+
+### Community 201 - "api_session_test.dart"
+Cohesion: 0.14
+Nodes (12): ApiError, build, _load, _localeKey, setLocale, main, package:http/http.dart, package:http/testing.dart (+4 more)
 
 ### Community 202 - "SMS OTP"
 Cohesion: 0.29
@@ -877,9 +880,13 @@ Nodes (4): App, Format, Packaging, QR / deep-link claim
 Cohesion: 0.40
 Nodes (4): Done this wave, Env highlights, Phase 0 (you), Wave 3 — Pilot-first platform completion
 
-### Community 207 - "locale_provider.dart"
-Cohesion: 0.25
-Nodes (7): build, _load, _localeKey, LocaleNotifier, setLocale, Notifier, package:shared_preferences/shared_preferences.dart
+### Community 207 - "dependencies.py"
+Cohesion: 0.16
+Nodes (13): get_db(), get_current_user(), AsyncSession, User, require_platform_admin(), health_check(), get, Request (+5 more)
+
+### Community 208 - "soft_ap_ssid.dart"
+Cohesion: 0.20
+Nodes (9): endsWith, hex, s, serialMatchesSoftApTail, softApSsidFromSerial, softApTailFromSsid, t, tail (+1 more)
 
 ### Community 211 - "PASS_MOBILE_HUNT2 — Re-hunt + fixes"
 Cohesion: 0.33
@@ -892,9 +899,9 @@ Nodes (5): Fixed this pass, Follow-up (hunter leftovers), PASS_MOBILE_HUNT2 — 
   architecture.md · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **2328 isolated node(s):** `docker-entrypoint.sh script`, `docker-up.sh script`, `mqtt-test.sh script`, `vps-up.sh script`, `NEXT_PUBLIC_API_URL` (+2323 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2643 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **34 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **2471 isolated node(s):** `docker-entrypoint.sh script`, `docker-up.sh script`, `mqtt-test.sh script`, `vps-up.sh script`, `NEXT_PUBLIC_API_URL` (+2466 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2800 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **36 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -903,12 +910,12 @@ _Questions this graph is uniquely positioned to answer:_
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
 - **What is the exact relationship between `Device Provisioning Sequence` and `devices table`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
+- **Why does `LocaleNotifier` connect `navigation.ts` to `api_session_test.dart`, `ui_style_provider.dart`?**
+  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+- **Why does `Locale` connect `navigation.ts` to `auth.tsx`?**
+  _High betweenness centrality (0.039) - this node is a cross-community bridge._
 - **Why does `AppLocalizations` connect `AppLocalizations` to `app_localizations.dart`, `device_detail_screen.dart`?**
-  _High betweenness centrality (0.056) - this node is a cross-community bridge._
-- **Why does `LocaleNotifier` connect `locale_provider.dart` to `navigation.ts`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
-- **Why does `Locale` connect `navigation.ts` to `locale_provider.dart`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+  _High betweenness centrality (0.038) - this node is a cross-community bridge._
 - **Are the 35 inferred relationships involving `User` (e.g. with `get_current_user()` and `require_device_permission()`) actually correct?**
   _`User` has 35 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 30 inferred relationships involving `Device` (e.g. with `require_device_permission()` and `admin_create_device()`) actually correct?**

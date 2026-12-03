@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/storage/secure_storage.dart';
+import '../../data/models/api_error.dart';
 import '../../data/models/device_models.dart';
 import '../../data/repositories/device_repository.dart';
 import '../../data/repositories/provisioning_repository.dart';
@@ -79,7 +81,10 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
   String? _preferredHouseholdId() {
     final list = ref.read(householdListProvider).valueOrNull;
     if (list == null || list.isEmpty) return null;
-    return list.first.id;
+    for (final household in list) {
+      if (household.role == 'admin') return household.id;
+    }
+    return null;
   }
 
   Future<String?> fetchPairingToken(String serial) async {
@@ -197,12 +202,16 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
     );
 
     try {
+      final setupToken = existingDevice == null ? token : '';
       await _repo.configureDeviceAp(
         ssid: ssid,
         password: password,
         serial: serial,
-        token: existingDevice == null ? token : '',
+        token: setupToken,
       );
+      if (setupToken.isNotEmpty) {
+        await SecureStorage.saveDeviceLocalToken(serial, setupToken);
+      }
       state = ProvisioningState(
         registeredDevice: existingDevice,
         claimedDeviceId: existingDevice?.id,
@@ -287,7 +296,37 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
         return null;
       } catch (e) {
         lastError = e;
-        if (isFatalRegisterError(e)) break;
+        if (isFatalRegisterError(e)) {
+          // Register may have committed while the HTTP response was lost
+          // (Wi‑Fi handoff); retry then gets 400 bad token. Recover by serial.
+          if (e is ApiError && e.statusCode == 400) {
+            final recovered = await _deviceOwnedBySerial(serial);
+            if (recovered != null) {
+              if (epoch != _cloudWaitEpoch) return null;
+              state = ProvisioningState(
+                isPolling: true,
+                registeredDevice: recovered,
+                claimedDeviceId: recovered.id,
+                pendingPairingToken: token,
+                pendingSerial: serial,
+                pendingName: name,
+              );
+              ref.read(deviceListProvider.notifier).clearRemovedId(recovered.id);
+              final online = await waitUntilDeviceOnline(
+                deviceId: recovered.id,
+                epoch: epoch,
+                timeout: timeout - stopwatch.elapsed,
+              );
+              if (epoch != _cloudWaitEpoch) return null;
+              if (online != null) {
+                ref.read(deviceListProvider.notifier).refresh();
+                return online;
+              }
+              return null;
+            }
+          }
+          break;
+        }
         final remaining = timeout - stopwatch.elapsed;
         if (remaining > Duration.zero) {
           await Future.delayed(remaining < interval ? remaining : interval);
@@ -305,6 +344,17 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
       pendingName: name,
       wifiOnly: state.wifiOnly,
     );
+    return null;
+  }
+
+  Future<Device?> _deviceOwnedBySerial(String serial) async {
+    try {
+      final want = serial.trim().toUpperCase();
+      final devices = await _devices.list();
+      for (final d in devices) {
+        if (d.serial.trim().toUpperCase() == want) return d;
+      }
+    } catch (_) {}
     return null;
   }
 
@@ -437,10 +487,13 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
     Duration timeout = const Duration(seconds: 60),
   }) async {
     state = ProvisioningState(isPolling: true);
+    final epoch = ++_cloudWaitEpoch;
     final stopwatch = Stopwatch()..start();
     try {
       while (stopwatch.elapsed < timeout) {
+        if (epoch != _cloudWaitEpoch) return null;
         final devices = await _repo.getUnlinked();
+        if (epoch != _cloudWaitEpoch) return null;
         if (devices.isNotEmpty) {
           final device = devices.first;
           state = ProvisioningState(
@@ -453,12 +506,14 @@ class ProvisioningNotifier extends Notifier<ProvisioningState> {
         }
         await Future.delayed(interval);
       }
+      if (epoch != _cloudWaitEpoch) return null;
       state = ProvisioningState(
         isPolling: false,
         error: ProvisionErrorCode.pollTimeout,
       );
       return null;
     } catch (e) {
+      if (epoch != _cloudWaitEpoch) return null;
       state = ProvisioningState(
         isPolling: false,
         error: mapProvisionException(e),

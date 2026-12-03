@@ -166,9 +166,12 @@ class MQTTService:
 
                 if device_id is not None:
                     pending = self._pending_power.get(serial)
+                    # Firmware publishes tele/.../state retained; confirm on
+                    # matching src/power regardless of the retain flag.
                     if (
-                        pending and suffix == "state" and data.get("src") == "mqtt"
-                        and not properties.get("retain")
+                        pending
+                        and suffix == "state"
+                        and data.get("src") == "mqtt"
                     ):
                         expected, confirmation = pending
                         if data.get("power") == expected and not confirmation.done():

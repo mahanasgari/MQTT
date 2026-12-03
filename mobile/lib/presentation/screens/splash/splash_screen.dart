@@ -35,7 +35,19 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           onTimeout: () => true,
         );
         if (!mounted) return;
-        context.go(seenOnboarding ? '/' : '/onboarding');
+        if (!seenOnboarding) {
+          context.go('/onboarding');
+          return;
+        }
+        // P2-09: restore claim deep link after login.
+        final pendingClaim = await SecureStorage.pendingClaimQuery();
+        if (pendingClaim != null && pendingClaim.isNotEmpty) {
+          await SecureStorage.clearPendingClaimQuery();
+          if (!mounted) return;
+          context.go('/provision/claim?$pendingClaim');
+          return;
+        }
+        context.go('/');
       } catch (_) {
         if (mounted) context.go('/login');
       }

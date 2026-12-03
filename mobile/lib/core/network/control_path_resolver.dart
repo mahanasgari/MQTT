@@ -80,8 +80,9 @@ class ControlPathResolver {
           return ControlResult(path: ControlPath.cloud, power: power);
         }
       } on ApiError catch (error) {
-        if (path == ControlPath.cloud && error.statusCode != 502 &&
-            error.statusCode != 0) {
+        // Hard auth failures should not fall through to LAN/SoftAP.
+        if (path == ControlPath.cloud &&
+            (error.statusCode == 401 || error.statusCode == 403)) {
           rethrow;
         }
         lastError = error;

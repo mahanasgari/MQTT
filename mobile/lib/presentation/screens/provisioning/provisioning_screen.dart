@@ -37,20 +37,14 @@ class ProvisioningScreen extends StatelessWidget {
                         ),
                   ),
                   const SizedBox(height: 24),
+                  // SoftAP is the only primary add path. Pairing-code claim lives in Help.
                   _OptionCard(
                     icon: Icons.wifi_rounded,
                     title: l10n.provisionWifi,
                     subtitle: l10n.provisionWifiSub,
                     onTap: () => context.push('/provision/ap-setup'),
                   ),
-                  const SizedBox(height: 14),
-                  _OptionCard(
-                    icon: Icons.qr_code_rounded,
-                    title: l10n.provisionClaim,
-                    subtitle: l10n.provisionClaimSub,
-                    onTap: () => context.push('/provision/claim'),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 20),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
