@@ -78,6 +78,30 @@ class AddPlugStrings {
       'Allow location permission so the app can find the plug.',
       'اجازه دسترسی به موقعیت را بدهید تا برنامه بتواند سوکت را پیدا کند.');
   String get openAppSettings => _t('Open app settings', 'تنظیمات برنامه');
+  // Phone Wi‑Fi / Location off
+  String get wifiOffTitle => _t('Your phone’s Wi‑Fi is off', 'وای‌فای گوشی شما خاموش است');
+  String get wifiOffBody => _t(
+      'The app finds and sets up the plug over Wi‑Fi. Turn Wi‑Fi on — you don’t need to connect to any network. We continue by ourselves as soon as it is on.',
+      'برنامه سوکت را از طریق وای‌فای پیدا و راه‌اندازی می‌کند. وای‌فای را روشن کنید؛ لازم نیست به شبکه‌ای وصل شوید. به محض روشن شدن، خودمان ادامه می‌دهیم.');
+  String get locationOffTitle => _t('Location is off', 'لوکیشن (موقعیت مکانی) خاموش است');
+  String get locationOffBody => _t(
+      'Android only shows nearby Wi‑Fi networks (like your plug) when Location is on. The app does not track where you are.',
+      'اندروید فقط وقتی لوکیشن روشن باشد شبکه‌های وای‌فای اطراف (مثل سوکت شما) را نشان می‌دهد. برنامه موقعیت شما را ذخیره نمی‌کند.');
+  String get turnOnWifi => _t('Turn on Wi‑Fi', 'روشن کردن وای‌فای');
+  String get waitingForRadio => _t('Waiting for you to turn it on…', 'منتظر روشن شدن…');
+  String get radiosOn => _t('Wi‑Fi is on. Searching for your plug…', 'وای‌فای روشن شد. در حال جستجوی سوکت…');
+  String get later => _t('Later', 'بعداً');
+  String get close => _t('Close', 'بستن');
+
+  // Connect-to-plug pop-up
+  String connectingTo(String ssid) => _t('Connecting to $ssid', 'در حال اتصال به $ssid');
+  String get connStepApprove => _t('Joining the plug’s Wi‑Fi', 'اتصال به وای‌فای سوکت');
+  String get connStepApproveHint => _t(
+      'Android will show a window “Connect to device?”. Tap Connect.',
+      'اندروید پنجره «اتصال به دستگاه؟» را نشان می‌دهد. دکمه «اتصال» را بزنید.');
+  String get connStepTalk => _t('Talking to the plug', 'برقراری ارتباط با سوکت');
+  String get connectedTitle => _t('Connected to the plug', 'به سوکت وصل شدیم');
+  String get connectFailedTitle => _t('Could not connect to the plug', 'اتصال به سوکت انجام نشد');
   String get turnOnLocation => _t('Turn on Location', 'روشن کردن لوکیشن');
 
   String get vpnOn => _t(

@@ -72,6 +72,26 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
             }
             "hasInternet" -> result.success(hasValidatedInternet())
             "isVpnActive" -> result.success(isVpnActive())
+            "isWifiEnabled" -> result.success(wifiManager().isWifiEnabled)
+            "isLocationEnabled" -> result.success(isLocationEnabled())
+            "openWifiPanel" -> {
+                // Android 10+: a pop-up sheet over the app with the Wi-Fi switch.
+                try {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        Intent(Settings.Panel.ACTION_WIFI)
+                    else
+                        Intent(Settings.ACTION_WIFI_SETTINGS)
+                    activity.startActivity(intent)
+                    result.success(null)
+                } catch (e: Exception) {
+                    try {
+                        activity.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                        result.success(null)
+                    } catch (e2: Exception) {
+                        result.error("SETTINGS", e2.message, null)
+                    }
+                }
+            }
             "restoreInternet" -> {
                 val preferred = call.argument<String>("preferredSsid")
                 val timeoutMs = call.argument<Int>("timeoutMs") ?: 30_000

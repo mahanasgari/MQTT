@@ -42,7 +42,7 @@ const _secure = FlutterSecureStorage(
   aOptions: AndroidOptions(encryptedSharedPreferences: true),
 );
 
-class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
+class _AddPlugScreenState extends ConsumerState<AddPlugScreen> with WidgetsBindingObserver {
   final _provRepo = ProvisioningRepository();
   final _deviceRepo = DeviceRepository();
   final _http = DeviceHttpClient();
@@ -50,6 +50,15 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
   _Step _step = _Step.prepare;
   bool _busy = false;
   String? _error;
+
+  // Phone radios: the wizard needs Wi‑Fi (and Location for scanning).
+  bool _wifiOff = false;
+  bool _locationOff = false;
+  Timer? _radioTimer;
+  bool _radioDialogOpen = false;
+
+  // Connect-to-plug pop-up.
+  final _conn = ValueNotifier<_Conn>(const _Conn(_ConnStage.approve));
 
   // Account / pairing (fetched while the phone still has internet).
   String? _token;
@@ -91,12 +100,16 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.initialSerial != null) _serialCtrl.text = widget.initialSerial!;
     WidgetsBinding.instance.addPostFrameCallback((_) => _offerResume());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _radioTimer?.cancel();
+    _conn.dispose();
     _scanTimer?.cancel();
     _joinEpoch++;
     for (final c in [_serialCtrl, _apNameCtrl, _ssidCtrl, _passCtrl, _nameCtrl]) {
@@ -104,6 +117,94 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
     }
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back from the Wi‑Fi / Location pop-up or settings: look again now.
+    if (state == AppLifecycleState.resumed) _checkRadios();
+  }
+
+  bool get _needsRadios => _step == _Step.find || _step == _Step.wifi;
+
+  /// Is the phone's Wi‑Fi (and Location) on? Shows a clear screen and a
+  /// pop-up while off, and carries on by itself once the user turns it on.
+  Future<void> _checkRadios({bool popup = true}) async {
+    if (!_needsRadios) {
+      _radioTimer?.cancel();
+      return;
+    }
+    final wifi = await SoftApWifi.isWifiEnabled();
+    final loc = await SoftApWifi.isLocationEnabled();
+    if (!mounted) return;
+    final wasOff = _wifiOff || _locationOff;
+    setState(() {
+      _wifiOff = !wifi;
+      _locationOff = !loc;
+      if (_error == s.needWifi || _error == s.needLocation) _error = null;
+    });
+    final off = _wifiOff || _locationOff;
+    if (off) {
+      _radioTimer ??= Timer.periodic(const Duration(seconds: 2), (_) => _checkRadios(popup: false));
+      if (popup && !_radioDialogOpen) _showRadioDialog();
+    } else {
+      _radioTimer?.cancel();
+      _radioTimer = null;
+      if (_radioDialogOpen && mounted) Navigator.of(context, rootNavigator: true).pop();
+      if (wasOff) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.radiosOn)));
+        if (_step == _Step.find) _startPlugScan();
+        if (_step == _Step.wifi) _scanWifi();
+      }
+    }
+  }
+
+  void _openRadioFix() =>
+      _wifiOff ? SoftApWifi.openWifiPanel() : SoftApWifi.openLocationSettings();
+
+  Future<void> _showRadioDialog() async {
+    _radioDialogOpen = true;
+    await showDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(_wifiOff ? Icons.wifi_off : Icons.location_off, size: 48, color: Colors.orange.shade700),
+        title: Text(_wifiOff ? s.wifiOffTitle : s.locationOffTitle, textAlign: TextAlign.center),
+        content: Text(_wifiOff ? s.wifiOffBody : s.locationOffBody, textAlign: TextAlign.center),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(s.later)),
+          FilledButton.icon(
+            onPressed: _openRadioFix,
+            icon: Icon(_wifiOff ? Icons.wifi : Icons.location_on),
+            label: Text(_wifiOff ? s.turnOnWifi : s.turnOnLocation),
+          ),
+        ],
+      ),
+    );
+    _radioDialogOpen = false;
+  }
+
+  Widget _radioOffView(ThemeData theme) => _Page(
+        icon: _wifiOff ? Icons.wifi_off : Icons.location_off,
+        iconColor: Colors.orange.shade700,
+        title: _wifiOff ? s.wifiOffTitle : s.locationOffTitle,
+        body: _wifiOff ? s.wifiOffBody : s.locationOffBody,
+        extra: [
+          const SizedBox(height: 12),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 8),
+            Flexible(child: Text(s.waitingForRadio, style: TextStyle(color: theme.hintColor))),
+          ]),
+        ],
+        actions: [
+          _PrimaryButton(
+            label: _wifiOff ? s.turnOnWifi : s.turnOnLocation,
+            busy: false,
+            onPressed: _openRadioFix,
+          ),
+        ],
+      );
 
   // ------------------------------------------------------------ navigation
   void _go(_Step step) {
@@ -115,6 +216,7 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
     });
     if (step == _Step.find) _startPlugScan();
     if (step == _Step.wifi && _networks.isEmpty) _scanWifi();
+    if (step == _Step.find || step == _Step.wifi) _checkRadios();
   }
 
   Future<void> _startOver() async {
@@ -335,9 +437,9 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
           case SoftApWifiErrorCode.scanFailed:
             break; // refused/throttled: keep what we had
           case SoftApWifiErrorCode.locationOff:
-            _error = s.needLocation;
+            _locationOff = true;
           case SoftApWifiErrorCode.wifiOff:
-            _error = s.needWifi;
+            _wifiOff = true;
           case SoftApWifiErrorCode.permission:
             _error = s.needPermission;
           default:
@@ -347,30 +449,115 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
     } finally {
       _scanning = false;
     }
+    if (mounted && (_wifiOff || _locationOff)) _checkRadios();
   }
 
   Future<void> _connectPlug(String ssid) async {
+    if (!await SoftApWifi.isWifiEnabled()) {
+      await _checkRadios();
+      return;
+    }
+    if (!mounted) return;
     _scanTimer?.cancel();
     setState(() {
       _busy = true;
       _error = null;
     });
+    _conn.value = _Conn(_ConnStage.approve, ssid: ssid);
+    final dialog = _showConnectDialog();
     try {
       await SoftApWifi.connect(ssid);
+      _conn.value = _Conn(_ConnStage.talking, ssid: ssid);
       final info = await _waitForPlug();
       if (info == null) throw SoftApWifiException('unreachable');
+      _conn.value = _Conn(_ConnStage.ok, ssid: ssid, serial: info.serial.toUpperCase());
+      await Future.delayed(const Duration(milliseconds: 1200));
+      if (mounted) Navigator.of(context, rootNavigator: true).pop(true);
+      await dialog;
+      if (!mounted) return;
       _onPlugConnected(ssid, info);
     } catch (_) {
       await SoftApWifi.restoreInternet(preferredSsid: _homeSsid, timeout: const Duration(seconds: 10));
       final vpn = await SoftApWifi.isVpnActive();
       if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = vpn ? s.vpnConnectFailed : s.connectFailed;
-      });
-      _startPlugScan();
+      _conn.value = _Conn(_ConnStage.failed, ssid: ssid,
+          message: vpn ? s.vpnConnectFailed : s.connectFailed);
+      setState(() => _busy = false);
+      final retry = await dialog;
+      if (!mounted) return;
+      if (retry == true) {
+        _connectPlug(ssid);
+      } else {
+        _startPlugScan();
+      }
     }
   }
+
+  /// Explains what is happening while Android connects to the plug's Wi‑Fi.
+  /// Pops true on success or "try again", false/null on close.
+  Future<bool?> _showConnectDialog() => showDialog<bool>(
+        context: context,
+        useRootNavigator: true,
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: ValueListenableBuilder<_Conn>(
+            valueListenable: _conn,
+            builder: (ctx, c, _) {
+              final theme = Theme.of(ctx);
+              Widget step(int i, String text, {String? hint}) {
+                final idx = switch (c.stage) {
+                  _ConnStage.approve => 0,
+                  _ConnStage.talking => 1,
+                  _ConnStage.ok => 2,
+                  _ConnStage.failed => -1,
+                };
+                final done = idx > i;
+                final active = idx == i;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: done
+                      ? Icon(Icons.check_circle, color: theme.colorScheme.primary)
+                      : active
+                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                          : Icon(Icons.radio_button_unchecked, color: theme.disabledColor),
+                  title: Text(text, style: TextStyle(fontWeight: active ? FontWeight.w600 : null)),
+                  subtitle: active && hint != null ? Text(hint) : null,
+                );
+              }
+
+              if (c.stage == _ConnStage.failed) {
+                return AlertDialog(
+                  icon: Icon(Icons.wifi_off, size: 48, color: theme.colorScheme.error),
+                  title: Text(s.connectFailedTitle, textAlign: TextAlign.center),
+                  content: Text(c.message ?? s.connectFailed),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(s.close)),
+                    FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(s.retry)),
+                  ],
+                );
+              }
+              return AlertDialog(
+                icon: Icon(c.stage == _ConnStage.ok ? Icons.check_circle : Icons.wifi_find,
+                    size: 48, color: theme.colorScheme.primary),
+                title: Text(c.stage == _ConnStage.ok ? s.connectedTitle : s.connectingTo(c.ssid ?? ''),
+                    textAlign: TextAlign.center),
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  step(0, s.connStepApprove, hint: s.connStepApproveHint),
+                  step(1, s.connStepTalk),
+                  if (c.stage == _ConnStage.ok)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text('${s.plugFound} · ${c.serial ?? ''}',
+                          style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
+                    ),
+                ]),
+              );
+            },
+          ),
+        ),
+      );
 
   Future<DeviceInfo?> _waitForPlug({Duration timeout = const Duration(seconds: 12)}) async {
     final sw = Stopwatch()..start();
@@ -791,6 +978,7 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
       );
 
   Widget _findView(ThemeData theme) {
+    if (!_busy && (_wifiOff || _locationOff)) return _radioOffView(theme);
     if (_busy) {
       return _Progress(title: s.connecting, subtitle: s.approveDialog);
     }
@@ -824,8 +1012,6 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
               onTap: () => _connectPlug(p.ssid),
             ),
           ),
-        if (_error == s.needLocation)
-          OutlinedButton(onPressed: SoftApWifi.openLocationSettings, child: Text(s.turnOnLocation)),
         if (_error == s.needPermission)
           OutlinedButton(onPressed: SoftApWifi.openAppSettings, child: Text(s.openAppSettings)),
         const SizedBox(height: 20),
@@ -862,6 +1048,7 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
   }
 
   Widget _wifiView(ThemeData theme) {
+    if (!_busy && _wifiOff) return _radioOffView(theme);
     if (_busy) return _Progress(title: s.sending, subtitle: _selectedSsid ?? '');
     final canSend = (_manualSsid ? _ssidCtrl.text.trim() : _selectedSsid ?? '').isNotEmpty;
     return ListView(
@@ -1222,4 +1409,14 @@ class _BlinkDemoState extends State<_BlinkDemo> with SingleTickerProviderStateMi
           ),
         ),
       );
+}
+
+enum _ConnStage { approve, talking, ok, failed }
+
+class _Conn {
+  const _Conn(this.stage, {this.ssid, this.serial, this.message});
+  final _ConnStage stage;
+  final String? ssid;
+  final String? serial;
+  final String? message;
 }

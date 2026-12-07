@@ -206,6 +206,31 @@ class SoftApWifi {
     }
   }
 
+  static Future<bool> isWifiEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>('isWifiEnabled') ?? true;
+    } catch (_) {
+      return true; // unknown: do not block the user
+    }
+  }
+
+  static Future<bool> isLocationEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>('isLocationEnabled') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Android 10+: Wi-Fi switch as a pop-up over the app; older: Wi-Fi settings.
+  static Future<void> openWifiPanel() async {
+    try {
+      await _channel.invokeMethod<void>('openWifiPanel');
+    } catch (_) {
+      await openWifiSettings();
+    }
+  }
+
   static Future<void> openWifiSettings() async {
     try {
       await _channel.invokeMethod<void>('openWifiSettings');
