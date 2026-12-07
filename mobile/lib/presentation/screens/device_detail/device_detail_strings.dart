@@ -43,6 +43,15 @@ class DeviceStrings {
   String get turnedOffEv => _t('Turned off', 'خاموش شد');
   String get cameOnline => _t('Came online', 'آنلاین شد');
   String get wentOffline => _t('Went offline', 'آفلاین شد');
+  String get faultTitle => _t('The plug reports a problem', 'سوکت خطا گزارش می‌دهد');
+  String get faultBody => _t(
+      'The plug\'s safety check says something is wrong. Unplug it, check the device connected to it, then plug it in again. If this stays, contact support.',
+      'بررسی ایمنی سوکت مشکلی را نشان می‌دهد. سوکت را از برق بکشید، وسیله وصل‌شده به آن را بررسی کنید و دوباره وصل کنید. اگر برطرف نشد با پشتیبانی تماس بگیرید.');
+  String get health => _t('Health', 'سلامت دستگاه');
+  String get healthOk => _t('OK', 'سالم');
+  String get healthError => _t('Problem', 'خطا');
+  String get faultEv => _t('Reported a problem', 'خطا گزارش داد');
+  String get faultClearedEv => _t('Problem cleared', 'خطا برطرف شد');
   String byWho(String initiator) => switch (initiator) {
         'user' => _t('from the app', 'از برنامه'),
         'device' => _t('on the plug', 'روی سوکت'),

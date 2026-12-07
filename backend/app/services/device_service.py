@@ -82,6 +82,9 @@ async def update_device_state(
             state.connectivity = data["connectivity"]
             state.last_changed_at = datetime.now(timezone.utc)
 
+    if data.get("fault") in ("ok", "error"):
+        state.fault = data["fault"]
+
     if "voltage" in data:
         state.voltage = float(data["voltage"])
     if "current" in data:
@@ -222,6 +225,10 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
         await upsert_device_network(db, device.id, data)
     elif event_type == "device_offline":
         await update_device_state(db, device.id, {"connectivity": "offline"})
+    elif event_type in ("fault", "fault_cleared"):
+        await update_device_state(
+            db, device.id, {"fault": "error" if event_type == "fault" else "ok"}
+        )
 
     return device.id
 

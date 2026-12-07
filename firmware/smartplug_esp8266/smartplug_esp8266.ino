@@ -67,9 +67,20 @@
 #define OTA_PASS "aale-ota"
 #endif
 
-#define FW_VERSION "2.0.7"
-// Board selection: build with -DBOARD_ESP01S for ESP-01S relay boards.
-#ifdef BOARD_ESP01S
+#define FW_VERSION "2.1.0"
+// Board selection: -DBOARD_AALE for the AALE plug, -DBOARD_ESP01S for
+// ESP-01S relay boards, nothing for a NodeMCU/Wemos dev board.
+#ifdef BOARD_AALE
+// GPIO1 (TX) and GPIO3 (RX) are used as I/O, so this build has no serial log.
+#define RELAY_PIN 3          // RX pin drives the relay
+#ifndef RELAY_ACTIVE_HIGH
+#define RELAY_ACTIVE_HIGH 1
+#endif
+#define LED_PIN 2            // status LED, active-low
+#define BUTTON_PIN 0         // key, active-low: tap = on/off, hold 5 s = reset
+#define FAULT_PIN 1          // TX pin: 1 = OK, 0 = fault
+#define NO_SERIAL
+#elif defined(BOARD_ESP01S)
 #define RELAY_PIN 0          // ESP-01S relay board drives the relay from GPIO0
 #ifndef RELAY_ACTIVE_HIGH
 #define RELAY_ACTIVE_HIGH 0  // most ESP-01S relay boards: GPIO0 LOW = relay ON
@@ -81,6 +92,16 @@
 #define RELAY_ACTIVE_HIGH 1
 #define LED_PIN 2            // on-board LED, active-low
 #define BUTTON_PIN 0         // FLASH button, active-low
+#endif
+#ifndef FAULT_PIN
+#define FAULT_PIN -1
+#endif
+#ifdef NO_SERIAL
+#define LOGF(...) do {} while (0)
+#define LOGLN(x) do {} while (0)
+#else
+#define LOGF(...) Serial.printf(__VA_ARGS__)
+#define LOGLN(x) Serial.println(x)
 #endif
 #define QUICK_BOOTS 3        // power-cycles within QUICK_BOOT_MS -> forget Wi-Fi
 #define QUICK_BOOT_MS 8000UL
@@ -293,12 +314,25 @@ void watchDisconnects() {
   });
 }
 
+// ---------------------------------------------------------------- fault input
+// FAULT_PIN reads 1 when the hardware is OK and 0 when it reports a fault.
+bool faultActive = false;
+bool faultRaw = false;
+unsigned long faultRawSince = 0;
+#define FAULT_DEBOUNCE_MS 300UL
+
+const char *faultName() {
+  if (FAULT_PIN < 0) return "none";
+  return faultActive ? "error" : "ok";
+}
+
 // ---------------------------------------------------------------- MQTT
 String topic(const char *kind) { return String("tele/") + serialNo + "/" + kind; }
 
 void publishStateOnly(const char *src) {
   if (!mqtt.connected()) return;
   String body = String("{\"power\":\"") + (powerOn ? "on" : "off") +
+                "\",\"fault\":\"" + faultName() +
                 "\",\"connectivity\":\"online\",\"ip\":\"" +
                 WiFi.localIP().toString() + "\",\"mac\":\"" + WiFi.macAddress() +
                 "\",\"fw\":\"" FW_VERSION "\",\"rssi\":" + String(WiFi.RSSI()) +
@@ -387,6 +421,30 @@ void mqttTick() {
   mqttBackoff = mqttBackoff >= 30000 ? 60000 : mqttBackoff * 2;
 }
 
+void publishFault() {
+  if (!mqtt.connected()) return;
+  publishStateOnly("fault");
+  String ev = String("{\"type\":\"") + (faultActive ? "fault" : "fault_cleared") +
+              "\",\"src\":\"device\",\"fault\":\"" + faultName() + "\"}";
+  mqtt.publish(topic("event").c_str(), ev.c_str());
+}
+
+bool faultReported = false;  // last fault value sent to the broker (OK assumed)
+
+void faultTick() {
+  if (FAULT_PIN < 0) return;
+  bool raw = digitalRead(FAULT_PIN) == LOW;
+  unsigned long now = millis();
+  if (raw != faultRaw) { faultRaw = raw; faultRawSince = now; }
+  if (faultRaw != faultActive && now - faultRawSince >= FAULT_DEBOUNCE_MS)
+    faultActive = faultRaw;
+  // Report each change once MQTT is up (also a fault present at power-on).
+  if (faultActive != faultReported && mqtt.connected()) {
+    faultReported = faultActive;
+    publishFault();
+  }
+}
+
 // ---------------------------------------------------------------- HTTP
 bool fromSoftAP() {
   IPAddress r = server.client().remoteIP();
@@ -418,7 +476,8 @@ void handleInfo() {
   bool sta = WiFi.status() == WL_CONNECTED;
   String b = String("{\"serial\":\"") + serialNo + "\",\"fw\":\"" FW_VERSION
              "\",\"mode\":\"" + (sta ? "sta" : "ap") + "\",\"state\":\"" + stateName() +
-             "\",\"power\":\"" + (powerOn ? "on" : "off") + "\",\"mqtt\":" +
+             "\",\"power\":\"" + (powerOn ? "on" : "off") + "\",\"fault\":\"" + faultName() +
+             "\",\"mqtt\":" +
              (mqtt.connected() ? "true" : "false") + ",\"ip\":\"" +
              (sta ? WiFi.localIP().toString() : WiFi.softAPIP().toString()) +
              "\",\"wifi_ssid\":\"" + (auth ? jsonEscape(cfg.ssid) : String("")) + "\",\"has_wifi\":" +
@@ -575,6 +634,7 @@ void ledTick() {
     case ST_AP_FALLBACK: lit = (t / 100) % 2 == 0; break;            // fast
     case ST_CONNECTING: lit = (t / 500) % 2 == 0; break;             // medium
     default:
+      if (faultActive) { unsigned long m = t % 1500; lit = m < 600; break; }  // fault
 #ifdef LED_SHOWS_POWER
       if (mqtt.connected()) lit = powerOn;           // test build: LED = relay state
 #else
@@ -665,7 +725,7 @@ void quickBootCheck() {
   n++;
   if (n >= QUICK_BOOTS) {
     EEPROM.write(QB_ADDR, 0xB7); EEPROM.write(QB_ADDR + 1, 0); EEPROM.commit();
-    Serial.println("quick power-cycles: forgetting Wi-Fi");
+    LOGLN("quick power-cycles: forgetting Wi-Fi");
     cfg.ssid[0] = 0; cfg.pass[0] = 0;
     saveCfg();
     return;
@@ -683,8 +743,11 @@ void quickBootTick() {
 
 // ---------------------------------------------------------------- setup/loop
 void setup() {
+#ifndef NO_SERIAL
   Serial.begin(115200);
+#endif
   pinMode(RELAY_PIN, OUTPUT);
+  if (FAULT_PIN >= 0) pinMode(FAULT_PIN, INPUT_PULLUP);
   pinMode(LED_PIN, OUTPUT);
   if (BUTTON_PIN >= 0) pinMode(BUTTON_PIN, INPUT_PULLUP);
   ledSet(false);
@@ -715,14 +778,15 @@ void setup() {
   startHttp();
   if (hasWifi()) beginJoin(false);
   else enter(ST_SETUP);
-  Serial.printf("\nAALE plug %s fw %s state %s\n", serialNo.c_str(), FW_VERSION,
-                stateName());
+  LOGF("\nAALE plug %s fw %s state %s\n", serialNo.c_str(), FW_VERSION,
+       stateName());
 }
 
 void loop() {
   server.handleClient();
   stateTick();
   buttonTick();
+  faultTick();
   quickBootTick();
   ledTick();
 

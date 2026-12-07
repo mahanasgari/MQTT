@@ -68,12 +68,14 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
                 connectivity: data['connectivity'] as String?,
                 lastChangedAt: changedAt,
                 lastSeenAt: nowIso,
+                fault: _faultFrom(data),
               )
             : DeviceState(
                 power: data['power'] as String? ?? 'off',
                 connectivity: data['connectivity'] as String? ?? 'offline',
                 lastChangedAt: data['last_changed_at'] as String? ?? '',
                 lastSeenAt: '',
+                fault: _faultFrom(data),
               ),
       ),
     );
@@ -81,6 +83,15 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
       state = AsyncValue.data(updated);
     }
   }
+}
+
+/// Fault from a live message: state carries "fault", events say fault/fault_cleared.
+String? _faultFrom(Map<String, dynamic> data) {
+  final f = data['fault'];
+  if (f == 'ok' || f == 'error') return f as String;
+  if (data['type'] == 'fault') return 'error';
+  if (data['type'] == 'fault_cleared') return 'ok';
+  return null;
 }
 
 final deviceDetailProvider =

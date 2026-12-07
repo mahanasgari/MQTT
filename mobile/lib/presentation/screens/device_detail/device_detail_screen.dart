@@ -390,6 +390,13 @@ class _InfoTab extends StatelessWidget {
             trailing: _Pill(state.isOnline ? l10n.online : l10n.offline,
                 state.isOnline ? AppTheme.online : AppTheme.offline),
           ),
+          if (state.fault != null)
+            _Row(
+              icon: Icons.health_and_safety_outlined,
+              label: s.health,
+              trailing: _Pill(state.hasFault ? s.healthError : s.healthOk,
+                  state.hasFault ? AppTheme.error : AppTheme.online),
+            ),
           if ((state.lastSeenAt as String).isNotEmpty)
             _Row(icon: Icons.schedule, label: l10n.lastSeen, value: formatRelativeTime(state.lastSeenAt)),
         ]),
@@ -434,6 +441,10 @@ class _ControlTab extends ConsumerWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
       Center(child: _Pill(isOnline ? l10n.connected : l10n.offline,
           isOnline ? AppTheme.online : AppTheme.offline)),
+      if (device.state?.hasFault == true) ...[
+        const SizedBox(height: 16),
+        _Notice(color: Colors.red, title: s.faultTitle, text: s.faultBody),
+      ],
       const SizedBox(height: 28),
       if (isViewOnly)
         Padding(
@@ -837,6 +848,8 @@ class _ReadingsTabState extends State<_ReadingsTab> {
       'power_off' => (Icons.power_settings_new, Colors.grey, s.turnedOffEv),
       'device_online' => (Icons.cloud_done_outlined, AppTheme.online, s.cameOnline),
       'device_offline' => (Icons.cloud_off_outlined, AppTheme.offline, s.wentOffline),
+      'fault' => (Icons.warning_amber_rounded, Colors.red, s.faultEv),
+      'fault_cleared' => (Icons.check_circle_outline, AppTheme.online, s.faultClearedEv),
       _ => (Icons.circle_outlined, Colors.grey, e.type),
     };
     final who = s.byWho(e.initiator);

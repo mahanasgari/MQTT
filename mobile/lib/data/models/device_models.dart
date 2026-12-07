@@ -3,22 +3,27 @@ class DeviceState {
   final String connectivity;
   final String lastChangedAt;
   final String lastSeenAt;
+  /// Hardware fault input: 'ok', 'error', or null (plug has none).
+  final String? fault;
 
   const DeviceState({
     required this.power,
     required this.connectivity,
     required this.lastChangedAt,
     required this.lastSeenAt,
+    this.fault,
   });
 
   bool get isOn => power == 'on';
   bool get isOnline => connectivity == 'online';
+  bool get hasFault => fault == 'error';
 
   factory DeviceState.fromJson(Map<String, dynamic> json) => DeviceState(
         power: json['power'] as String? ?? 'off',
         connectivity: json['connectivity'] as String? ?? 'offline',
         lastChangedAt: json['last_changed_at'] as String? ?? '',
         lastSeenAt: json['last_seen_at'] as String? ?? '',
+        fault: json['fault'] as String?,
       );
 
   DeviceState copyWith({
@@ -26,12 +31,14 @@ class DeviceState {
     String? connectivity,
     String? lastChangedAt,
     String? lastSeenAt,
+    String? fault,
   }) =>
       DeviceState(
         power: power ?? this.power,
         connectivity: connectivity ?? this.connectivity,
         lastChangedAt: lastChangedAt ?? this.lastChangedAt,
         lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+        fault: fault ?? this.fault,
       );
 
   Map<String, dynamic> toJson() => {
@@ -39,6 +46,7 @@ class DeviceState {
         'connectivity': connectivity,
         'last_changed_at': lastChangedAt,
         'last_seen_at': lastSeenAt,
+        if (fault != null) 'fault': fault,
       };
 }
 

@@ -1,7 +1,7 @@
 name: smartplug
 description: SmartPlug IoT mobile app
 publish_to: "none"
-version: 1.0.10+11
+version: 1.0.11+12
 
 environment:
   sdk: ^3.5.0

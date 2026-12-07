@@ -22,5 +22,7 @@ class DeviceState(TimestampMixin, Base):
     voltage: Mapped[float | None] = mapped_column(nullable=True)
     current: Mapped[float | None] = mapped_column(nullable=True)
     power_consumption: Mapped[float | None] = mapped_column(nullable=True)
+    # Hardware fault input: "ok", "error", or None for plugs without one.
+    fault: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
     device = relationship("Device", back_populates="state")

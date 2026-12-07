@@ -4,6 +4,7 @@ import '../../data/models/device_models.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatter.dart';
 import '../providers/device_control_provider.dart';
+import '../screens/device_detail/device_detail_strings.dart';
 import 'package:smartplug/l10n/app_localizations.dart';
 
 class DeviceCard extends ConsumerWidget {
@@ -112,6 +113,23 @@ class DeviceCard extends ConsumerWidget {
                         ],
                       ],
                     ),
+                    if (device.state?.hasFault == true) ...[
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        const Icon(Icons.warning_amber_rounded,
+                            size: 16, color: AppTheme.error),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            DeviceStrings.of(context).faultTitle,
+                            style: const TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.error,
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ]),
+                    ],
                     if (isShared) ...[
                       const SizedBox(height: 6),
                       _SharedBadge(role: sharedRole, l10n: l10n),
