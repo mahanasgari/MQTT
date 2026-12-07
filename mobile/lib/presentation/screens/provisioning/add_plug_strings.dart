@@ -80,6 +80,13 @@ class AddPlugStrings {
   String get openAppSettings => _t('Open app settings', 'تنظیمات برنامه');
   String get turnOnLocation => _t('Turn on Location', 'روشن کردن لوکیشن');
 
+  String get vpnOn => _t(
+      'A VPN is on. Turn off your VPN (e.g. v2ray) while adding the plug, then try again.',
+      'وی‌پی‌ان روشن است. هنگام افزودن سوکت وی‌پی‌ان (مثل v2ray) را خاموش کنید و دوباره تلاش کنید.');
+  String get vpnConnectFailed => _t(
+      'Could not reach the plug because a VPN is on. Turn off the VPN and tap Connect again.',
+      'به خاطر روشن بودن وی‌پی‌ان به سوکت دسترسی نداریم. وی‌پی‌ان را خاموش کنید و دوباره اتصال را بزنید.');
+
   // Step 3 — Wi-Fi
   String get wifiTitle => _t('Choose your home Wi‑Fi', 'وای‌فای خانه را انتخاب کنید');
   String get wifiBody => _t('The plug works only with 2.4 GHz networks.', 'سوکت فقط با شبکه ۲.۴ گیگاهرتز کار می‌کند.');
@@ -130,6 +137,11 @@ class AddPlugStrings {
   String get noInternetPhone => _t(
       'Your phone has no internet. Connect it to your home Wi‑Fi or mobile data.',
       'گوشی اینترنت ندارد. آن را به وای‌فای خانه یا اینترنت همراه وصل کنید.');
+  String get ownedTitle => _t('This plug belongs to another account', 'این سوکت متعلق به حساب دیگری است');
+  String get ownedBody => _t(
+      'The plug is connected to Wi‑Fi, but it is registered to someone else. Ask the owner to share it with your phone number, or to remove it so you can add it.',
+      'سوکت به وای‌فای وصل شد، اما در حساب شخص دیگری ثبت شده است. از مالک بخواهید آن را با شماره شما به اشتراک بگذارد، یا حذفش کند تا بتوانید اضافه‌اش کنید.');
+  String get backHome => _t('Back to my devices', 'بازگشت به دستگاه‌ها');
   String get alreadyOwned => _t(
       'This plug is already registered to another home. Ask its owner to remove it or share it with you.',
       'این سوکت قبلاً در خانه دیگری ثبت شده است. از مالک بخواهید آن را حذف یا با شما به اشتراک بگذارد.');

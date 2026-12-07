@@ -65,7 +65,7 @@ async def get_device_by_serial(db: AsyncSession, serial: str) -> Device | None:
 
 
 async def update_device_state(
-    db: AsyncSession, device_id: uuid.UUID, data: dict
+    db: AsyncSession, device_id: uuid.UUID, data: dict, fresh: bool = True
 ) -> DeviceState:
     state = await db.get(DeviceState, device_id)
     if state is None:
@@ -89,7 +89,8 @@ async def update_device_state(
     if "power_consumption" in data:
         state.power_consumption = float(data["power_consumption"])
 
-    state.last_seen_at = datetime.now(timezone.utc)
+    if fresh:
+        state.last_seen_at = datetime.now(timezone.utc)
     return state
 
 
@@ -144,7 +145,9 @@ async def upsert_device_network(
     return config
 
 
-async def handle_state_message(db: AsyncSession, serial: str, data: dict) -> uuid.UUID | None:
+async def handle_state_message(
+    db: AsyncSession, serial: str, data: dict, fresh: bool = True
+) -> uuid.UUID | None:
     device = await get_device_by_serial(db, serial)
     if device is None:
         logger.warning("State from unknown device serial=%s", serial)
@@ -153,7 +156,7 @@ async def handle_state_message(db: AsyncSession, serial: str, data: dict) -> uui
     existing = await db.get(DeviceState, device.id)
     prev_power = existing.power if existing else None
 
-    state = await update_device_state(db, device.id, data)
+    state = await update_device_state(db, device.id, data, fresh=fresh)
     await upsert_device_network(db, device.id, data)
 
     if prev_power is not None and state.power != prev_power:
@@ -205,14 +208,19 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
     return device.id
 
 
-async def handle_availability_message(db: AsyncSession, serial: str, data: dict) -> uuid.UUID | None:
+async def handle_availability_message(
+    db: AsyncSession, serial: str, data: dict, fresh: bool = True
+) -> uuid.UUID | None:
     device = await get_device_by_serial(db, serial)
     if device is None:
         logger.warning("Availability from unknown device serial=%s", serial)
         return None
 
     status = availability_status(data)
-    await update_device_state(db, device.id, {"connectivity": status})
+    existing = await db.get(DeviceState, device.id)
+    if not fresh and existing is not None and existing.connectivity == status:
+        return device.id  # replayed news we already know: no duplicate event
+    await update_device_state(db, device.id, {"connectivity": status}, fresh=fresh)
     await upsert_device_network(db, device.id, data)
 
     await create_device_event(

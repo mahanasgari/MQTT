@@ -177,6 +177,17 @@ class SoftApWifi {
     }
   }
 
+  /// A VPN can route the app's traffic away from the plug (192.168.4.1).
+  static Future<bool> isVpnActive() async {
+    try {
+      return await _channel.invokeMethod<bool>('isVpnActive') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Leave SoftAP, forget plug hotspots, rejoin home Wi‑Fi, wait for internet.
   static Future<bool> restoreInternet({
     String? preferredSsid,

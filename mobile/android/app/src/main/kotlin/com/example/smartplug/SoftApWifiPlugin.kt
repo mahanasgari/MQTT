@@ -71,6 +71,7 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
                 result.success(null)
             }
             "hasInternet" -> result.success(hasValidatedInternet())
+            "isVpnActive" -> result.success(isVpnActive())
             "restoreInternet" -> {
                 val preferred = call.argument<String>("preferredSsid")
                 val timeoutMs = call.argument<Int>("timeoutMs") ?: 30_000
@@ -129,6 +130,17 @@ class SoftApWifiPlugin(private val activity: Activity) : MethodChannel.MethodCal
             )
         }
         return true
+    }
+
+    /** True when any VPN (e.g. v2ray) is up: it can swallow traffic to the plug. */
+    private fun isVpnActive(): Boolean = try {
+        val cm = connectivity()
+        @Suppress("DEPRECATION")
+        cm.allNetworks.any { n ->
+            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+    } catch (_: Exception) {
+        false
     }
 
     private fun connectivity(): ConnectivityManager =

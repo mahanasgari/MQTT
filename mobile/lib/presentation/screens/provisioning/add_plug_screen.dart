@@ -33,7 +33,7 @@ class AddPlugScreen extends ConsumerStatefulWidget {
   ConsumerState<AddPlugScreen> createState() => _AddPlugScreenState();
 }
 
-enum _Step { prepare, reset, find, wifi, joining, failJoin, failCloud, done }
+enum _Step { prepare, reset, find, wifi, joining, failJoin, failCloud, owned, done }
 
 enum _FindHelp { none, serial, name, settings }
 
@@ -156,6 +156,8 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
       case _Step.failCloud:
         _joinEpoch++;
         _go(_Step.wifi);
+      case _Step.owned:
+        context.go('/');
       case _Step.done:
         _finish();
     }
@@ -165,7 +167,7 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
         _Step.prepare || _Step.reset => 0,
         _Step.find => 1,
         _Step.wifi => 2,
-        _Step.joining || _Step.failJoin || _Step.failCloud => 3,
+        _Step.joining || _Step.failJoin || _Step.failCloud || _Step.owned => 3,
         _Step.done => 4,
       };
 
@@ -292,7 +294,16 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
   // ------------------------------------------------------------ find plug
   void _startPlugScan() {
     _scanTimer?.cancel();
+    SoftApWifi.isVpnActive().then((vpn) {
+      if (vpn && mounted && _step == _Step.find && _error == null) {
+        setState(() => _error = s.vpnOn);
+      }
+    });
     _scanPlugs();
+    // The first answer is often Android's cached list: look again shortly.
+    Future.delayed(const Duration(seconds: 6), () {
+      if (mounted && _step == _Step.find && _plugs.isEmpty) _scanPlugs();
+    });
     // Android allows ~4 scans per 2 minutes per app.
     _scanTimer = Timer.periodic(const Duration(seconds: 30), (_) => _scanPlugs());
   }
@@ -317,6 +328,10 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
           case SoftApWifiErrorCode.noPlug:
           case SoftApWifiErrorCode.empty:
             _plugs = const [];
+            // The scan worked, so Wi‑Fi/Location/permission are fine now.
+            if (_error == s.needLocation || _error == s.needWifi || _error == s.needPermission) {
+              _error = null;
+            }
           case SoftApWifiErrorCode.scanFailed:
             break; // refused/throttled: keep what we had
           case SoftApWifiErrorCode.locationOff:
@@ -347,10 +362,11 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
       _onPlugConnected(ssid, info);
     } catch (_) {
       await SoftApWifi.restoreInternet(preferredSsid: _homeSsid, timeout: const Duration(seconds: 10));
+      final vpn = await SoftApWifi.isVpnActive();
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = s.connectFailed;
+        _error = vpn ? s.vpnConnectFailed : s.connectFailed;
       });
       _startPlugScan();
     }
@@ -548,9 +564,8 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
           if (mine != null) return mine;
           if (e.statusCode == 409) {
             if (alive()) {
-              setState(() => _error = s.alreadyOwned);
-              _go(_Step.failCloud);
-              setState(() => _error = s.alreadyOwned);
+              _go(_Step.owned);
+              setState(() => _error = null);
             }
             return null;
           }
@@ -731,6 +746,19 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
                 _runJoin(onlyWait: true);
               }
             }),
+        _Step.owned => _Page(
+              icon: Icons.lock_person,
+              iconColor: theme.colorScheme.error,
+              title: s.ownedTitle,
+              body: s.ownedBody,
+              actions: [
+                _PrimaryButton(label: s.backHome, busy: false, onPressed: () async {
+                  await _clearPending();
+                  if (mounted) context.go('/');
+                }),
+                TextButton(onPressed: _startOver, child: Text(s.addAnother)),
+              ],
+            ),
         _Step.done => _doneView(theme),
       };
 

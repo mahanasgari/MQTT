@@ -11,6 +11,7 @@ from app.exceptions import register_exception_handlers
 from app.services.mqtt_service import MQTTService
 from app.services.realtime_service import RealtimeService
 from app.services.bale_service import poll_updates_loop
+from app.services.presence_service import presence_loop
 from app.routers import health, auth, households, devices, shares, ws, dev, admin
 
 logger = logging.getLogger(__name__)
@@ -70,11 +71,13 @@ async def lifespan(app: FastAPI):
     bale_task = asyncio.create_task(poll_updates_loop(bale_stop))
     app.state.bale_stop = bale_stop
     app.state.bale_task = bale_task
+    presence_task = asyncio.create_task(presence_loop(bale_stop, realtime))
 
     yield
 
     bale_stop.set()
     bale_task.cancel()
+    presence_task.cancel()
     try:
         await bale_task
     except asyncio.CancelledError:
