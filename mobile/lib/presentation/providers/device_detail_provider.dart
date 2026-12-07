@@ -69,6 +69,7 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
                 lastChangedAt: changedAt,
                 lastSeenAt: nowIso,
                 fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
               )
             : DeviceState(
                 power: data['power'] as String? ?? 'off',
@@ -76,6 +77,7 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
                 lastChangedAt: data['last_changed_at'] as String? ?? '',
                 lastSeenAt: '',
                 fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
               ),
       ),
     );

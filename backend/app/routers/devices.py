@@ -57,6 +57,7 @@ async def _device_to_response(
             last_changed_at=device.state.last_changed_at,
             last_seen_at=device.state.last_seen_at,
             fault=device.state.fault,
+            offline_reason=device.state.offline_reason,
         )
     net = getattr(device, "network_config", None)
     return DeviceResponse(
@@ -358,6 +359,7 @@ async def get_device_state(
         last_changed_at=state.last_changed_at,
         last_seen_at=state.last_seen_at,
         fault=state.fault,
+        offline_reason=state.offline_reason,
     )
 
 

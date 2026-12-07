@@ -33,6 +33,7 @@ async def sweep_stale_devices(realtime=None) -> int:
         ).scalars().all()
         for st in rows:
             st.connectivity = "offline"
+            st.offline_reason = "timeout"
             await create_device_event(
                 db,
                 st.device_id,
@@ -48,7 +49,8 @@ async def sweep_stale_devices(realtime=None) -> int:
         if realtime is not None:
             try:
                 await realtime.broadcast(st.device_id, "connectivity_change",
-                                         {"connectivity": "offline"})
+                                         {"connectivity": "offline",
+                                          "offline_reason": "timeout"})
             except Exception:
                 logger.warning("Broadcast offline for %s failed", st.device_id)
     return len(rows)

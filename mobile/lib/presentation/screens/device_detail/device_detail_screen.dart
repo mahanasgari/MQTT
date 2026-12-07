@@ -394,8 +394,10 @@ class _InfoTab extends StatelessWidget {
             _Row(
               icon: Icons.health_and_safety_outlined,
               label: s.health,
-              trailing: _Pill(state.hasFault ? s.healthError : s.healthOk,
-                  state.hasFault ? AppTheme.error : AppTheme.online),
+              trailing: !state.isOnline
+                  ? _Pill(s.healthUnknown, Colors.grey)
+                  : _Pill(state.hasFault ? s.healthError : s.healthOk,
+                      state.hasFault ? AppTheme.error : AppTheme.online),
             ),
           if ((state.lastSeenAt as String).isNotEmpty)
             _Row(icon: Icons.schedule, label: l10n.lastSeen, value: formatRelativeTime(state.lastSeenAt)),
@@ -503,13 +505,19 @@ class _ControlTab extends ConsumerWidget {
         const SizedBox(height: 10),
         Center(child: _ControlPathChip(path: controlState.lastPath!, l10n: l10n)),
       ],
-      if (!isOnline && !isViewOnly) ...[
+      if (!isOnline) ...[
         const SizedBox(height: 20),
         _Notice(
           color: Colors.orange,
-          text: hasLan ? l10n.offlineControlHintHomeWifi : l10n.offlineControlHintHotspot,
+          title: s.offlineTitle(device.state?.offlineReason),
+          text: [
+            s.offlineBody(device.state?.offlineReason),
+            if (lastChanged.isNotEmpty) s.offlineSince(formatRelativeTime(lastChanged)),
+            if (!isViewOnly && device.state?.offlineReason != 'reset')
+              hasLan ? l10n.offlineControlHintHomeWifi : l10n.offlineControlHintHotspot,
+          ].join('\n\n'),
           actions: [
-            if (admin)
+            if (admin && device.state?.offlineReason != 'reset')
               FilledButton.icon(
                 onPressed: () => _openChangeWifi(context, device),
                 icon: const Icon(Icons.wifi_password, size: 18),
@@ -852,7 +860,13 @@ class _ReadingsTabState extends State<_ReadingsTab> {
       'fault_cleared' => (Icons.check_circle_outline, AppTheme.online, s.faultClearedEv),
       _ => (Icons.circle_outlined, Colors.grey, e.type),
     };
-    final who = s.byWho(e.initiator);
+    final meta = e.metadata ?? const {};
+    final why = switch (e.type) {
+      'device_offline' => s.offlineWhy(meta['reason'] as String?),
+      'device_online' => s.backWhy(meta['reset_reason'] as String?),
+      _ => '',
+    };
+    final who = why.isNotEmpty ? why : s.byWho(e.initiator);
     return ListTile(
       dense: true,
       leading: Icon(icon, color: color),

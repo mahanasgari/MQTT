@@ -67,7 +67,7 @@
 #define OTA_PASS "aale-ota"
 #endif
 
-#define FW_VERSION "2.1.0"
+#define FW_VERSION "2.1.1"
 // Board selection: -DBOARD_AALE for the AALE plug, -DBOARD_ESP01S for
 // ESP-01S relay boards, nothing for a NodeMCU/Wemos dev board.
 #ifdef BOARD_AALE
@@ -76,9 +76,9 @@
 #ifndef RELAY_ACTIVE_HIGH
 #define RELAY_ACTIVE_HIGH 1
 #endif
-#define LED_PIN 2            // status LED, active-low
+#define LED_PIN 1            // TX pin: status LED
 #define BUTTON_PIN 0         // key, active-low: tap = on/off, hold 5 s = reset
-#define FAULT_PIN 1          // TX pin: 1 = OK, 0 = fault
+#define FAULT_PIN 2          // 1 = OK, 0 = fault (must be 1 at power-up to boot)
 #define NO_SERIAL
 #elif defined(BOARD_ESP01S)
 #define RELAY_PIN 0          // ESP-01S relay board drives the relay from GPIO0
@@ -95,6 +95,9 @@
 #endif
 #ifndef FAULT_PIN
 #define FAULT_PIN -1
+#endif
+#ifndef LED_ACTIVE_LOW
+#define LED_ACTIVE_LOW 1     // LED to VCC through a resistor: LOW = lit
 #endif
 #ifdef NO_SERIAL
 #define LOGF(...) do {} while (0)
@@ -201,7 +204,7 @@ void loadCfg() {
 
 bool hasWifi() { return cfg.ssid[0] != 0; }
 
-void ledSet(bool lit) { digitalWrite(LED_PIN, lit ? LOW : HIGH); }
+void ledSet(bool lit) { digitalWrite(LED_PIN, (lit == (LED_ACTIVE_LOW != 0)) ? LOW : HIGH); }
 
 void relayWrite(bool on) {
   digitalWrite(RELAY_PIN, (RELAY_ACTIVE_HIGH ? on : !on) ? HIGH : LOW);
@@ -245,10 +248,11 @@ void stopSoftAP() {
 
 // A clean MQTT disconnect does not trigger the broker's last-will, so say
 // "offline" ourselves before leaving (setup / fallback / reset).
-void mqttGoodbye() {
+void mqttGoodbye(const char *reason) {
   if (mqtt.connected()) {
     mqtt.publish((String("tele/") + serialNo + "/online").c_str(),
-                 "{\"status\":\"offline\"}", true);
+                 (String("{\"status\":\"offline\",\"reason\":\"") + reason + "\"}").c_str(),
+                 true);
     mqtt.loop();
     delay(50);
   }
@@ -261,7 +265,7 @@ void enter(State s) {
   switch (s) {
     case ST_SETUP:
     case ST_AP_FALLBACK:
-      mqttGoodbye();
+      mqttGoodbye(s == ST_SETUP ? "reset" : "wifi");
       startSoftAP();
       if (s == ST_SETUP) {  // audible "ready" click, then restore power
         relayWrite(!powerOn);
@@ -378,6 +382,18 @@ const char *mqttHostFor(int i) {
 }
 
 unsigned long lastHeartbeat = 0;
+bool firstConnect = true;  // first broker login since power-up
+
+// Why the chip started: tells the server whether the plug lost power.
+const char *bootReason() {
+  switch (ESP.getResetInfoPtr()->reason) {
+    case REASON_DEFAULT_RST: return "power_on";       // power was cut / plugged in
+    case REASON_EXT_SYS_RST: return "reset_pin";
+    case REASON_SOFT_RESTART: return "restart";       // OTA update, reboot
+    case REASON_DEEP_SLEEP_AWAKE: return "wake";
+    default: return "crash";                          // watchdog / exception
+  }
+}
 
 void mqttTick() {
   if (mqtt.connected()) {
@@ -396,19 +412,21 @@ void mqttTick() {
   mqtt.setServer(brokerIp, SELLER_MQTT_PORT);
   mqtt.setCallback(onMqtt);
   mqtt.setSocketTimeout(2);
-  mqtt.setKeepAlive(30);
+  mqtt.setKeepAlive(15);  // broker notices a dead plug in ~25 s
   mqtt.setBufferSize(512);
   netClient.setTimeout(2000);
   String will = topic("online");
   if (brokerIp != IPAddress(0, 0, 0, 0) &&
       mqtt.connect(serialNo.c_str(), mqttUserFor(mqttUserIdx), SELLER_MQTT_PASS,
-                   will.c_str(), 1, true, "{\"status\":\"offline\"}")) {
+                   will.c_str(), 1, true, "{\"status\":\"offline\",\"reason\":\"lost\"}")) {
     mqttBackoff = 3000;
     mqtt.subscribe((String("cmnd/") + serialNo + "/power").c_str(), 1);
     String online = String("{\"status\":\"online\",\"ip\":\"") +
                     WiFi.localIP().toString() + "\",\"mac\":\"" + WiFi.macAddress() +
                     "\",\"firmware_version\":\"" FW_VERSION "\",\"rssi\":" +
-                    String(WiFi.RSSI()) + "}";
+                    String(WiFi.RSSI()) + ",\"reset_reason\":\"" +
+                    (firstConnect ? bootReason() : "reconnect") + "\"}";
+    firstConnect = false;
     mqtt.publish(will.c_str(), online.c_str(), true);
     publishStateOnly("boot");
     lastHeartbeat = millis();

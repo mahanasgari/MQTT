@@ -200,6 +200,7 @@ class DeviceListNotifier extends AsyncNotifier<List<Device>> {
                     return current.copyWith(
                       connectivity: data['connectivity'] as String?,
                       fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
                     );
                   }
                 }
@@ -209,6 +210,7 @@ class DeviceListNotifier extends AsyncNotifier<List<Device>> {
                     connectivity: data['connectivity'] as String?,
                     lastChangedAt: incomingTs,
                     fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
                   );
                 }
                 return DeviceState(
@@ -217,6 +219,7 @@ class DeviceListNotifier extends AsyncNotifier<List<Device>> {
                   lastChangedAt: incomingTs ?? '',
                   lastSeenAt: '',
                   fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
                 );
               }(),
             )

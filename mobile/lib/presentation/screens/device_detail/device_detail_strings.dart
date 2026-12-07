@@ -52,6 +52,43 @@ class DeviceStrings {
   String get healthError => _t('Problem', 'خطا');
   String get faultEv => _t('Reported a problem', 'خطا گزارش داد');
   String get faultClearedEv => _t('Problem cleared', 'خطا برطرف شد');
+  String get healthUnknown => _t('Unknown while offline', 'نامشخص (آفلاین)');
+
+  /// Offline explanation by reason, in plain words.
+  String offlineTitle(String? reason) => switch (reason) {
+        'reset' => _t('The plug was reset', 'سوکت ریست شد'),
+        'wifi' => _t('The plug can\'t reach your Wi‑Fi', 'سوکت به وای‌فای وصل نمی‌شود'),
+        _ => _t('No power or no internet', 'برق یا اینترنت سوکت قطع است'),
+      };
+  String offlineBody(String? reason) => switch (reason) {
+        'reset' => _t(
+            'It forgot its Wi‑Fi and is waiting to be added again. Tap + to set it up.',
+            'سوکت وای‌فای را فراموش کرده و منتظر افزودن دوباره است. برای راه‌اندازی + را بزنید.'),
+        'wifi' => _t(
+            'Check that your router is on and the Wi‑Fi password has not changed. If it changed, use Change Wi‑Fi.',
+            'روشن بودن مودم را بررسی کنید و اینکه رمز وای‌فای عوض نشده باشد. اگر عوض شده، «تغییر وای‌فای» را بزنید.'),
+        _ => _t(
+            'The plug stopped answering. Usually the power was cut (power outage or unplugged) or the home internet is down. It comes back by itself when power and internet return.',
+            'سوکت دیگر پاسخ نمی‌دهد. معمولاً برق قطع شده (قطعی برق یا از پریز کشیده شده) یا اینترنت خانه قطع است. با برگشتن برق و اینترنت، خودش دوباره وصل می‌شود.'),
+      };
+  String get offlineShort => _t('no power or internet', 'قطع برق یا اینترنت');
+  String offlineSince(String when) => _t('Offline since $when', 'آفلاین از $when');
+
+  String offlineWhy(String? reason) => switch (reason) {
+        'reset' => _t('reset on the plug', 'ریست روی سوکت'),
+        'wifi' => _t('lost Wi‑Fi', 'قطع وای‌فای'),
+        'timeout' => _t('stopped answering', 'بدون پاسخ'),
+        'lost' => _t('power or internet cut', 'قطع برق یا اینترنت'),
+        _ => '',
+      };
+  String backWhy(String? resetReason) => switch (resetReason) {
+        'power_on' => _t('after a power cut', 'پس از قطع برق'),
+        'reconnect' => _t('after an internet drop', 'پس از قطع اینترنت'),
+        'crash' => _t('after an automatic restart', 'پس از راه‌اندازی مجدد خودکار'),
+        'restart' => _t('after an update/restart', 'پس از به‌روزرسانی یا راه‌اندازی مجدد'),
+        'reset_pin' => _t('after a restart', 'پس از راه‌اندازی مجدد'),
+        _ => '',
+      };
   String byWho(String initiator) => switch (initiator) {
         'user' => _t('from the app', 'از برنامه'),
         'device' => _t('on the plug', 'روی سوکت'),

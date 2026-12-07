@@ -82,6 +82,11 @@ async def update_device_state(
             state.connectivity = data["connectivity"]
             state.last_changed_at = datetime.now(timezone.utc)
 
+    if data.get("connectivity") == "online":
+        state.offline_reason = None
+    elif data.get("connectivity") == "offline" and "offline_reason" in data:
+        state.offline_reason = str(data["offline_reason"])[:20]
+
     if data.get("fault") in ("ok", "error"):
         state.fault = data["fault"]
 
@@ -224,7 +229,10 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
         await update_device_state(db, device.id, {"connectivity": "online"})
         await upsert_device_network(db, device.id, data)
     elif event_type == "device_offline":
-        await update_device_state(db, device.id, {"connectivity": "offline"})
+        await update_device_state(
+            db, device.id,
+            {"connectivity": "offline", "offline_reason": str(data.get("reason") or "lost")},
+        )
     elif event_type in ("fault", "fault_cleared"):
         await update_device_state(
             db, device.id, {"fault": "error" if event_type == "fault" else "ok"}
@@ -245,7 +253,16 @@ async def handle_availability_message(
     existing = await db.get(DeviceState, device.id)
     if not fresh and existing is not None and existing.connectivity == status:
         return device.id  # replayed news we already know: no duplicate event
-    await update_device_state(db, device.id, {"connectivity": status}, fresh=fresh)
+    payload = {k: v for k, v in data.items() if k not in ("status", "connectivity")}
+    update: dict = {"connectivity": status}
+    if status == "offline":
+        # Firmware 2.1.1+: "lost" from the broker's last-will (power or Wi-Fi
+        # cut), "reset"/"wifi" said by the plug itself. Older firmware: none.
+        update["offline_reason"] = str(data.get("reason") or "lost")
+        payload.setdefault("reason", update["offline_reason"])
+    elif existing is not None and existing.offline_reason:
+        payload["was_offline_because"] = existing.offline_reason
+    await update_device_state(db, device.id, update, fresh=fresh)
     await upsert_device_network(db, device.id, data)
 
     await create_device_event(
@@ -253,11 +270,7 @@ async def handle_availability_message(
         device_id=device.id,
         event_type=f"device_{status}",
         initiator="device",
-        payload={
-            k: v
-            for k, v in data.items()
-            if k not in ("status", "connectivity")
-        },
+        payload=payload,
     )
 
     return device.id

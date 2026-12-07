@@ -113,6 +113,14 @@ class DeviceCard extends ConsumerWidget {
                         ],
                       ],
                     ),
+                    if (!isOnline && device.state != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        DeviceStrings.of(context)
+                            .offlineWhy(device.state!.offlineReason ?? 'lost'),
+                        style: TextStyle(fontSize: 12, color: Colors.orange[800]),
+                      ),
+                    ],
                     if (device.state?.hasFault == true) ...[
                       const SizedBox(height: 6),
                       Row(children: [

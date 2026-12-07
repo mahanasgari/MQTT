@@ -49,6 +49,10 @@ async def lifespan(app: FastAPI):
         elif suffix == "online":
             connectivity = availability_status(data)
             payload: dict = {"connectivity": connectivity}
+            if connectivity == "offline":
+                payload["offline_reason"] = data.get("reason") or "lost"
+            elif data.get("reset_reason"):
+                payload["reset_reason"] = data["reset_reason"]
             net = normalize_network_telemetry(data)
             if net.get("ip"):
                 payload["lan_ip"] = net["ip"]

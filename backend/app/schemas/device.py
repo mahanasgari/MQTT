@@ -9,6 +9,7 @@ class DeviceStateResponse(BaseModel):
     last_changed_at: datetime
     last_seen_at: datetime
     fault: str | None = None
+    offline_reason: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -22,6 +23,7 @@ class DeviceFullStateResponse(BaseModel):
     last_changed_at: datetime
     last_seen_at: datetime
     fault: str | None = None
+    offline_reason: str | None = None
 
     model_config = {"from_attributes": True}
 
