@@ -159,7 +159,18 @@ async def handle_state_message(
     state = await update_device_state(db, device.id, data, fresh=fresh)
     await upsert_device_network(db, device.id, data)
 
-    if prev_power is not None and state.power != prev_power:
+    fw = data.get("fw") or data.get("firmware_version")
+    if (
+        isinstance(fw, str)
+        and fw.strip()
+        and (device.firmware_version or "").lower() != "virtual"
+        and device.firmware_version != fw.strip()[:20]
+    ):
+        device.firmware_version = fw.strip()[:20]
+
+    # Firmware 2.x sends its own tele/.../event for every switch (it carries
+    # "src"); only derive an event here for older firmware that does not.
+    if prev_power is not None and state.power != prev_power and "src" not in data:
         await create_device_event(
             db,
             device_id=device.id,
@@ -169,6 +180,13 @@ async def handle_state_message(
         )
 
     return device.id
+
+
+def initiator_from_src(src) -> str:
+    """Who switched the plug, from the firmware's "src" field."""
+    if src in ("mqtt", "http_lan", "http_ap", "app"):
+        return "user"      # from the app (cloud, home Wi-Fi or plug hotspot)
+    return "device"        # physical button, boot restore, unknown
 
 
 async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uuid.UUID | None:
@@ -191,7 +209,7 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
         db,
         device_id=device.id,
         event_type=event_type,
-        initiator="device",
+        initiator=initiator_from_src(data.get("src")),
         payload={k: v for k, v in data.items() if k not in ("type", "occurred_at")},
         occurred_at=occurred_at,
     )

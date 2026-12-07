@@ -107,6 +107,7 @@ class DeviceControlNotifier extends Notifier<DeviceControlState> {
   }) {
     final update = <String, dynamic>{
       'power': newPower,
+      'last_changed_at': DateTime.now().toUtc().toIso8601String(),
       if (markOnline) 'connectivity': 'online',
     };
     ref.read(deviceListProvider.notifier).applyLiveUpdate(deviceId, update);

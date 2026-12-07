@@ -9,6 +9,7 @@ import 'core/theme/app_theme.dart';
 import 'routes/app_router.dart';
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/locale_provider.dart';
+import 'core/utils/date_formatter.dart';
 import 'presentation/providers/ws_provider.dart';
 
 class SmartPlugApp extends ConsumerWidget {
@@ -37,6 +38,10 @@ class SmartPlugApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       routerConfig: router,
+      builder: (context, child) {
+        appLanguageCode = Localizations.localeOf(context).languageCode;
+        return child ?? const SizedBox.shrink();
+      },
       debugShowCheckedModeBanner: false,
     );
   }

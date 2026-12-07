@@ -67,11 +67,23 @@
 #define OTA_PASS "aale-ota"
 #endif
 
-#define FW_VERSION "2.0.6"
+#define FW_VERSION "2.0.7"
+// Board selection: build with -DBOARD_ESP01S for ESP-01S relay boards.
+#ifdef BOARD_ESP01S
+#define RELAY_PIN 0          // ESP-01S relay board drives the relay from GPIO0
+#ifndef RELAY_ACTIVE_HIGH
+#define RELAY_ACTIVE_HIGH 0  // most ESP-01S relay boards: GPIO0 LOW = relay ON
+#endif
+#define LED_PIN 2            // blue LED on the ESP-01S, active-low
+#define BUTTON_PIN -1        // no button: power-cycle 3x quickly to reset Wi-Fi
+#else
 #define RELAY_PIN 5          // D1
 #define RELAY_ACTIVE_HIGH 1
 #define LED_PIN 2            // on-board LED, active-low
 #define BUTTON_PIN 0         // FLASH button, active-low
+#endif
+#define QUICK_BOOTS 3        // power-cycles within QUICK_BOOT_MS -> forget Wi-Fi
+#define QUICK_BOOT_MS 8000UL
 
 // Timings (ms)
 #define JOIN_TIMEOUT_FIRST 30000UL   // right after the app sent credentials
@@ -563,7 +575,11 @@ void ledTick() {
     case ST_AP_FALLBACK: lit = (t / 100) % 2 == 0; break;            // fast
     case ST_CONNECTING: lit = (t / 500) % 2 == 0; break;             // medium
     default:
+#ifdef LED_SHOWS_POWER
+      if (mqtt.connected()) lit = powerOn;           // test build: LED = relay state
+#else
       if (mqtt.connected()) lit = (t % 5000) < 120;                  // slow
+#endif
       else { unsigned long m = t % 2000; lit = m < 120 || (m > 300 && m < 420); }
   }
   ledSet(lit);
@@ -573,6 +589,7 @@ unsigned long btnDownAt = 0;
 bool btnLongDone = false;
 
 void buttonTick() {
+  if (BUTTON_PIN < 0) return;
   bool down = digitalRead(BUTTON_PIN) == LOW;
   unsigned long now = millis();
   if (down) {
@@ -637,12 +654,39 @@ void stateTick() {
   }
 }
 
+// Unplug/replug QUICK_BOOTS times, each within QUICK_BOOT_MS, to forget
+// Wi-Fi. Works on every board; the only reset on boards without a button.
+const int QB_ADDR = sizeof(Persist) + 8;
+bool quickBootArmed = false;
+
+void quickBootCheck() {
+  uint8_t magic = EEPROM.read(QB_ADDR), n = EEPROM.read(QB_ADDR + 1);
+  if (magic != 0xB7) n = 0;
+  n++;
+  if (n >= QUICK_BOOTS) {
+    EEPROM.write(QB_ADDR, 0xB7); EEPROM.write(QB_ADDR + 1, 0); EEPROM.commit();
+    Serial.println("quick power-cycles: forgetting Wi-Fi");
+    cfg.ssid[0] = 0; cfg.pass[0] = 0;
+    saveCfg();
+    return;
+  }
+  EEPROM.write(QB_ADDR, 0xB7); EEPROM.write(QB_ADDR + 1, n); EEPROM.commit();
+  quickBootArmed = true;
+}
+
+void quickBootTick() {
+  if (quickBootArmed && millis() > QUICK_BOOT_MS) {
+    quickBootArmed = false;
+    EEPROM.write(QB_ADDR + 1, 0); EEPROM.commit();
+  }
+}
+
 // ---------------------------------------------------------------- setup/loop
 void setup() {
   Serial.begin(115200);
   pinMode(RELAY_PIN, OUTPUT);
   pinMode(LED_PIN, OUTPUT);
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  if (BUTTON_PIN >= 0) pinMode(BUTTON_PIN, INPUT_PULLUP);
   ledSet(false);
 
   char buf[24];
@@ -653,6 +697,7 @@ void setup() {
 
   EEPROM.begin(sizeof(Persist) + 16);
   loadCfg();
+  quickBootCheck();
   powerOn = cfg.power == 1;
   relayWrite(powerOn);
 
@@ -678,6 +723,7 @@ void loop() {
   server.handleClient();
   stateTick();
   buttonTick();
+  quickBootTick();
   ledTick();
 
   if (joinPending && (long)(millis() - joinAt) >= 0) {

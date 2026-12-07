@@ -661,11 +661,10 @@ class _AddPlugScreenState extends ConsumerState<AddPlugScreen> {
     await _saveName();
     if (!mounted) return;
     final d = _device;
-    if (d != null) {
-      context.go('/device/${d.id}');
-    } else {
-      context.go('/');
-    }
+    // Home underneath, device on top: Back from the device page returns home.
+    final router = GoRouter.of(context);
+    router.go('/');
+    if (d != null) router.push('/device/${d.id}');
   }
 
   Future<void> _addAnother() async {
