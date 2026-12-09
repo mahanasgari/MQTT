@@ -3,7 +3,8 @@ class DeviceState {
   final String connectivity;
   final String lastChangedAt;
   final String lastSeenAt;
-  /// Hardware fault input: 'ok', 'error', or null (plug has none).
+  /// Hardware fault input: 'ok', 'error', 'recovering' (fault gone, 20 s
+  /// safety wait before the relay comes back), or null (plug has none).
   final String? fault;
   /// Why it is offline: lost (power or Wi-Fi cut), reset, wifi, timeout.
   final String? offlineReason;
@@ -21,6 +22,9 @@ class DeviceState {
   bool get isOnline => connectivity == 'online';
   /// A fault only counts while the plug is online; offline it is unknown.
   bool get hasFault => isOnline && fault == 'error';
+  bool get isRecovering => isOnline && fault == 'recovering';
+  /// The plug holds its relay off and ignores every on/off command.
+  bool get isFaultLocked => hasFault || isRecovering;
 
   factory DeviceState.fromJson(Map<String, dynamic> json) => DeviceState(
         power: json['power'] as String? ?? 'off',

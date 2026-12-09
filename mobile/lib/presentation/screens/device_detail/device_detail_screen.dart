@@ -396,8 +396,10 @@ class _InfoTab extends StatelessWidget {
               label: s.health,
               trailing: !state.isOnline
                   ? _Pill(s.healthUnknown, Colors.grey)
-                  : _Pill(state.hasFault ? s.healthError : s.healthOk,
-                      state.hasFault ? AppTheme.error : AppTheme.online),
+                  : state.isRecovering
+                      ? _Pill(s.healthRecovering, Colors.orange)
+                      : _Pill(state.hasFault ? s.healthError : s.healthOk,
+                          state.hasFault ? AppTheme.error : AppTheme.online),
             ),
           if ((state.lastSeenAt as String).isNotEmpty)
             _Row(icon: Icons.schedule, label: l10n.lastSeen, value: formatRelativeTime(state.lastSeenAt)),
@@ -437,7 +439,8 @@ class _ControlTab extends ConsumerWidget {
     final lastChanged = device.state?.lastChangedAt ?? '';
     final hasLan = (device.lanIp as String?)?.isNotEmpty == true;
     final isViewOnly = device.role == 'view';
-    final canTap = !controlState.isLoading && !isViewOnly;
+    final locked = device.state?.isFaultLocked == true;
+    final canTap = !controlState.isLoading && !isViewOnly && !locked;
     final admin = device.role == null || device.role == 'admin';
 
     return ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
@@ -446,6 +449,10 @@ class _ControlTab extends ConsumerWidget {
       if (device.state?.hasFault == true) ...[
         const SizedBox(height: 16),
         _Notice(color: Colors.red, title: s.faultTitle, text: s.faultBody),
+      ],
+      if (device.state?.isRecovering == true) ...[
+        const SizedBox(height: 16),
+        _Notice(color: Colors.orange, title: s.recoveringTitle, text: s.recoveringBody),
       ],
       const SizedBox(height: 28),
       if (isViewOnly)
@@ -492,7 +499,11 @@ class _ControlTab extends ConsumerWidget {
             fontWeight: FontWeight.bold,
             color: isOn ? AppTheme.on : Colors.grey.shade600,
           )),
-      if (!isViewOnly)
+      if (locked)
+        Text(s.lockedHint,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppTheme.error, fontWeight: FontWeight.w600))
+      else if (!isViewOnly)
         Text(isOn ? s.tapToTurnOff : s.tapToTurnOn,
             textAlign: TextAlign.center, style: TextStyle(color: Colors.grey[600])),
       if (lastChanged.isNotEmpty) ...[
@@ -535,7 +546,7 @@ class _ControlTab extends ConsumerWidget {
           actions: [
             if (!isViewOnly)
               OutlinedButton.icon(
-                onPressed: controlState.isLoading ? null : () => _toggle(context, ref),
+                onPressed: controlState.isLoading || locked ? null : () => _toggle(context, ref),
                 icon: const Icon(Icons.refresh, size: 18),
                 label: Text(l10n.retry),
               ),
@@ -857,6 +868,7 @@ class _ReadingsTabState extends State<_ReadingsTab> {
       'device_online' => (Icons.cloud_done_outlined, AppTheme.online, s.cameOnline),
       'device_offline' => (Icons.cloud_off_outlined, AppTheme.offline, s.wentOffline),
       'fault' => (Icons.warning_amber_rounded, Colors.red, s.faultEv),
+      'fault_recovering' => (Icons.hourglass_top_rounded, Colors.orange, s.faultRecoveringEv),
       'fault_cleared' => (Icons.check_circle_outline, AppTheme.online, s.faultClearedEv),
       _ => (Icons.circle_outlined, Colors.grey, e.type),
     };
@@ -864,6 +876,8 @@ class _ReadingsTabState extends State<_ReadingsTab> {
     final why = switch (e.type) {
       'device_offline' => s.offlineWhy(meta['reason'] as String?),
       'device_online' => s.backWhy(meta['reset_reason'] as String?),
+      'power_off' when meta['src'] == 'fault' => s.offByFault,
+      'power_on' when meta['src'] == 'fault_recovered' => s.onAfterFault,
       _ => '',
     };
     final who = why.isNotEmpty ? why : s.byWho(e.initiator);

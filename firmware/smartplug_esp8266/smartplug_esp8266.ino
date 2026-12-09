@@ -67,7 +67,7 @@
 #define OTA_PASS "aale-ota"
 #endif
 
-#define FW_VERSION "2.1.1"
+#define FW_VERSION "2.2.0"
 // Board selection: -DBOARD_AALE for the AALE plug, -DBOARD_ESP01S for
 // ESP-01S relay boards, nothing for a NodeMCU/Wemos dev board.
 #ifdef BOARD_AALE
@@ -77,6 +77,7 @@
 #define RELAY_ACTIVE_HIGH 1
 #endif
 #define LED_PIN 1            // TX pin: status LED
+#define LED_ACTIVE_LOW 0     // AALE board: HIGH = lit
 #define BUTTON_PIN 0         // key, active-low: tap = on/off, hold 5 s = reset
 #define FAULT_PIN 2          // 1 = OK, 0 = fault (must be 1 at power-up to boot)
 #define NO_SERIAL
@@ -115,6 +116,7 @@
 #define FALLBACK_AP_TIME 180000UL    // stay in SoftAP fallback before retrying
 #define SETUP_RETRY_TIME 600000UL    // failed first join: let the user fix it first
 #define LONG_PRESS_MS 5000UL
+#define FAULT_RECOVER_MS 20000UL      // fault gone this long -> relay back
 
 // ---------------------------------------------------------------- storage
 struct __attribute__((packed)) Persist {
@@ -220,8 +222,17 @@ const char *stateName() {
 }
 
 void publishState(const char *src);
+void publishStateOnly(const char *src);
+
+// Fault lock: while the board reports a fault (or the 20 s recovery runs)
+// the relay is held off and nothing (app, button, hotspot page) can switch it.
+enum FaultPhase { FP_OK, FP_FAULT, FP_RECOVERING };
+FaultPhase faultPhase = FP_OK;
+bool resumePower = false;          // relay state to restore after recovery
+bool faultLocked() { return faultPhase != FP_OK; }
 
 void setPower(bool on, const char *src) {
+  if (on && faultLocked()) return;  // never switch on during a fault
   powerOn = on;
   relayWrite(on);
   if (cfg.power != (on ? 1 : 0)) {
@@ -267,7 +278,7 @@ void enter(State s) {
     case ST_AP_FALLBACK:
       mqttGoodbye(s == ST_SETUP ? "reset" : "wifi");
       startSoftAP();
-      if (s == ST_SETUP) {  // audible "ready" click, then restore power
+      if (s == ST_SETUP && !faultLocked()) {  // audible "ready" click, then restore power
         relayWrite(!powerOn);
         delay(150);
         relayWrite(powerOn);
@@ -320,14 +331,19 @@ void watchDisconnects() {
 
 // ---------------------------------------------------------------- fault input
 // FAULT_PIN reads 1 when the hardware is OK and 0 when it reports a fault.
-bool faultActive = false;
-bool faultRaw = false;
-unsigned long faultRawSince = 0;
+bool faultRaw = false;             // debounced pin: true = fault
+bool faultPin = false;             // last raw reading
+unsigned long faultPinSince = 0;
+unsigned long recoverSince = 0;
 #define FAULT_DEBOUNCE_MS 300UL
 
 const char *faultName() {
   if (FAULT_PIN < 0) return "none";
-  return faultActive ? "error" : "ok";
+  switch (faultPhase) {
+    case FP_FAULT: return "error";
+    case FP_RECOVERING: return "recovering";
+    default: return "ok";
+  }
 }
 
 // ---------------------------------------------------------------- MQTT
@@ -359,6 +375,10 @@ void onMqtt(char *t, byte *payload, unsigned int len) {
   msg.trim();
   msg.toLowerCase();
   msg.replace(" ", "");
+  if (faultLocked() && msg != "status" && msg != "ping") {
+    publishStateOnly("fault_locked");   // app sees: still off, still faulted
+    return;
+  }
   if (msg == "on" || msg.indexOf("\"power\":\"on\"") >= 0) setPower(true, "mqtt");
   else if (msg == "off" || msg.indexOf("\"power\":\"off\"") >= 0) setPower(false, "mqtt");
   else if (msg == "toggle") setPower(!powerOn, "mqtt");
@@ -439,27 +459,50 @@ void mqttTick() {
   mqttBackoff = mqttBackoff >= 30000 ? 60000 : mqttBackoff * 2;
 }
 
-void publishFault() {
+// Fault events: fault (relay forced off), fault_recovering (pin OK again,
+// 20 s countdown), fault_cleared (lock released, relay restored).
+void publishFaultEvent(const char *type) {
   if (!mqtt.connected()) return;
-  publishStateOnly("fault");
-  String ev = String("{\"type\":\"") + (faultActive ? "fault" : "fault_cleared") +
-              "\",\"src\":\"device\",\"fault\":\"" + faultName() + "\"}";
+  String ev = String("{\"type\":\"") + type + "\",\"src\":\"device\",\"fault\":\"" +
+              faultName() + "\",\"resume_power\":\"" + (resumePower ? "on" : "off") +
+              "\",\"recover_s\":" + String(FAULT_RECOVER_MS / 1000) + "}";
   mqtt.publish(topic("event").c_str(), ev.c_str());
 }
 
-bool faultReported = false;  // last fault value sent to the broker (OK assumed)
+FaultPhase faultReported = FP_OK;  // last phase sent to the broker
+
+void enterFault() {
+  if (faultPhase == FP_OK) resumePower = powerOn;  // remember what to restore
+  faultPhase = FP_FAULT;
+  if (powerOn) {
+    powerOn = false;               // cfg.power keeps the user's choice
+    relayWrite(false);
+    publishState("fault");         // power_off event, src = fault
+  } else {
+    relayWrite(false);
+  }
+}
 
 void faultTick() {
   if (FAULT_PIN < 0) return;
-  bool raw = digitalRead(FAULT_PIN) == LOW;
+  bool pin = digitalRead(FAULT_PIN) == LOW;
   unsigned long now = millis();
-  if (raw != faultRaw) { faultRaw = raw; faultRawSince = now; }
-  if (faultRaw != faultActive && now - faultRawSince >= FAULT_DEBOUNCE_MS)
-    faultActive = faultRaw;
-  // Report each change once MQTT is up (also a fault present at power-on).
-  if (faultActive != faultReported && mqtt.connected()) {
-    faultReported = faultActive;
-    publishFault();
+  if (pin != faultPin) { faultPin = pin; faultPinSince = now; }
+  if (faultPin != faultRaw && now - faultPinSince >= FAULT_DEBOUNCE_MS) {
+    faultRaw = faultPin;
+    if (faultRaw) enterFault();
+    else if (faultPhase == FP_FAULT) { faultPhase = FP_RECOVERING; recoverSince = now; }
+  }
+  if (faultPhase == FP_RECOVERING && now - recoverSince >= FAULT_RECOVER_MS) {
+    faultPhase = FP_OK;
+    if (resumePower) setPower(true, "fault_recovered");
+  }
+  // Report each phase change once MQTT is up (also a fault at power-on).
+  if (faultPhase != faultReported && mqtt.connected()) {
+    faultReported = faultPhase;
+    publishStateOnly("fault");
+    publishFaultEvent(faultPhase == FP_FAULT ? "fault"
+                      : faultPhase == FP_RECOVERING ? "fault_recovering" : "fault_cleared");
   }
 }
 
@@ -523,6 +566,9 @@ void handlePower() {
   if (p == "toggle") p = powerOn ? "off" : "on";
   if (p != "on" && p != "off")
     return sendJson(400, "{\"ok\":false,\"error\":\"bad_power\"}");
+  if (faultLocked())
+    return sendJson(409, String("{\"ok\":false,\"error\":\"fault\",\"fault\":\"") +
+                             faultName() + "\",\"power\":\"off\"}");
   setPower(p == "on", state == ST_ONLINE ? "http_lan" : "http_ap");
   sendJson(200, String("{\"ok\":true,\"power\":\"") + p + "\"}");
 }
@@ -593,7 +639,7 @@ void handleRoot() {
       ".hint{color:#aaa;font-size:14px}</style></head><body>"
       "<h2>AALE Plug</h2><p class='hint'>") +
       serialNo + " &middot; " + stateName() + "</p><h1>" + (powerOn ? "ON" : "OFF") +
-      "</h1><div class='row'><form method='POST' action='/v1/power' style='flex:1'>"
+      "</h1>" + (faultLocked() ? "<p style='color:#f66'>Fault: the plug is locked off.</p>" : "") + "<div class='row'><form method='POST' action='/v1/power' style='flex:1'>"
       "<input type='hidden' name='power' value='on'><button>ON</button></form>"
       "<form method='POST' action='/v1/power' style='flex:1'>"
       "<input type='hidden' name='power' value='off'><button class='off'>OFF"
@@ -629,7 +675,7 @@ void startHttp() {
     bool form = server.hasArg("power") && !server.arg("plain").startsWith("{");
     if (form && authorized()) {
       String p = server.arg("power");
-      setPower(p == "on", state == ST_ONLINE ? "http_lan" : "http_ap");
+      if (!faultLocked()) setPower(p == "on", state == ST_ONLINE ? "http_lan" : "http_ap");
       server.sendHeader("Location", "/", true);
       server.send(303, "text/plain", "");
       return;
@@ -647,12 +693,20 @@ void startHttp() {
 void ledTick() {
   unsigned long t = millis();
   bool lit;
+  if (faultPhase == FP_FAULT) {           // 3 blinks every 5 s
+    unsigned long m = t % 5000;
+    ledSet(m < 1500 && (m % 500) < 200);
+    return;
+  }
+  if (faultPhase == FP_RECOVERING) {      // very fast flicker: 20 s countdown
+    ledSet((t / 40) % 2 == 0);
+    return;
+  }
   switch (state) {
     case ST_SETUP:
     case ST_AP_FALLBACK: lit = (t / 100) % 2 == 0; break;            // fast
     case ST_CONNECTING: lit = (t / 500) % 2 == 0; break;             // medium
     default:
-      if (faultActive) { unsigned long m = t % 1500; lit = m < 600; break; }  // fault
 #ifdef LED_SHOWS_POWER
       if (mqtt.connected()) lit = powerOn;           // test build: LED = relay state
 #else
@@ -670,6 +724,7 @@ void buttonTick() {
   if (BUTTON_PIN < 0) return;
   bool down = digitalRead(BUTTON_PIN) == LOW;
   unsigned long now = millis();
+  if (faultLocked()) { btnDownAt = 0; return; }   // key does nothing during a fault
   if (down) {
     if (!btnDownAt) { btnDownAt = now; btnLongDone = false; }
     if (!btnLongDone && now - btnDownAt >= LONG_PRESS_MS) {
@@ -780,7 +835,14 @@ void setup() {
   loadCfg();
   quickBootCheck();
   powerOn = cfg.power == 1;
-  relayWrite(powerOn);
+  // Fault already present at start-up: keep the relay off from the first moment.
+  if (FAULT_PIN >= 0 && digitalRead(FAULT_PIN) == LOW) {
+    faultPin = faultRaw = true;
+    faultPinSince = millis();
+    enterFault();
+  } else {
+    relayWrite(powerOn);
+  }
 
   WiFi.persistent(false);       // our EEPROM is the only source of truth
   WiFi.setSleepMode(WIFI_NONE_SLEEP);

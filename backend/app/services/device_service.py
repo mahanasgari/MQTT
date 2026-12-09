@@ -87,7 +87,7 @@ async def update_device_state(
     elif data.get("connectivity") == "offline" and "offline_reason" in data:
         state.offline_reason = str(data["offline_reason"])[:20]
 
-    if data.get("fault") in ("ok", "error"):
+    if data.get("fault") in ("ok", "error", "recovering"):
         state.fault = data["fault"]
 
     if "voltage" in data:
@@ -233,10 +233,9 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
             db, device.id,
             {"connectivity": "offline", "offline_reason": str(data.get("reason") or "lost")},
         )
-    elif event_type in ("fault", "fault_cleared"):
-        await update_device_state(
-            db, device.id, {"fault": "error" if event_type == "fault" else "ok"}
-        )
+    elif event_type in ("fault", "fault_recovering", "fault_cleared"):
+        fault = {"fault": "error", "fault_recovering": "recovering"}.get(event_type, "ok")
+        await update_device_state(db, device.id, {"fault": fault})
 
     return device.id
 

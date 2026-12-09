@@ -513,6 +513,14 @@ async def control_device(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Only power on/off is supported"
         )
 
+    # The plug locks its relay off during a hardware fault and its 20 s recovery.
+    current = await db.get(DeviceState, device.id)
+    if current is not None and current.fault in ("error", "recovering"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Plug is locked off because of a fault",
+        )
+
     mqtt = getattr(request.app.state, "mqtt", None)
     is_virtual = (device.firmware_version or "").lower() == "virtual"
     if is_virtual:
