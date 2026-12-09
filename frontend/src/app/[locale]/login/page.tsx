@@ -29,7 +29,7 @@ function LoginPageContent() {
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState("");
-  const [channel, setChannel] = useState<OtpChannel>("bale");
+  const [channel, setChannel] = useState<OtpChannel>("sms");
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -175,21 +175,21 @@ function LoginPageContent() {
                 <input
                   type="radio"
                   name="otp-channel"
-                  checked={channel === "bale"}
-                  onChange={() => setChannel("bale")}
-                  className="accent-blue-600"
-                />
-                {t("channelBale")}
-              </label>
-              <label className="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
-                <input
-                  type="radio"
-                  name="otp-channel"
                   checked={channel === "sms"}
                   onChange={() => setChannel("sms")}
                   className="accent-blue-600"
                 />
                 {t("channelSms")}
+              </label>
+              <label className="flex items-center gap-2 text-sm text-gray-800 cursor-pointer">
+                <input
+                  type="radio"
+                  name="otp-channel"
+                  checked={channel === "bale"}
+                  onChange={() => setChannel("bale")}
+                  className="accent-blue-600"
+                />
+                {t("channelBale")}
               </label>
             </fieldset>
 

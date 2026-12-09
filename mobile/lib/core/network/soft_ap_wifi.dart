@@ -177,6 +177,17 @@ class SoftApWifi {
     }
   }
 
+  /// A VPN can route the app's traffic away from the plug (192.168.4.1).
+  static Future<bool> isVpnActive() async {
+    try {
+      return await _channel.invokeMethod<bool>('isVpnActive') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Leave SoftAP, forget plug hotspots, rejoin home Wi‑Fi, wait for internet.
   static Future<bool> restoreInternet({
     String? preferredSsid,
@@ -192,6 +203,31 @@ class SoftApWifi {
       return true;
     } on PlatformException {
       return false;
+    }
+  }
+
+  static Future<bool> isWifiEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>('isWifiEnabled') ?? true;
+    } catch (_) {
+      return true; // unknown: do not block the user
+    }
+  }
+
+  static Future<bool> isLocationEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>('isLocationEnabled') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Android 10+: Wi-Fi switch as a pop-up over the app; older: Wi-Fi settings.
+  static Future<void> openWifiPanel() async {
+    try {
+      await _channel.invokeMethod<void>('openWifiPanel');
+    } catch (_) {
+      await openWifiSettings();
     }
   }
 

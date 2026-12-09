@@ -22,5 +22,10 @@ class DeviceState(TimestampMixin, Base):
     voltage: Mapped[float | None] = mapped_column(nullable=True)
     current: Mapped[float | None] = mapped_column(nullable=True)
     power_consumption: Mapped[float | None] = mapped_column(nullable=True)
+    # Hardware fault input: "ok", "error", or None for plugs without one.
+    fault: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # Why it went offline: lost (power or Wi-Fi cut, broker last-will),
+    # reset (user reset it), wifi (cannot reach router), timeout (went silent).
+    offline_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     device = relationship("Device", back_populates="state")

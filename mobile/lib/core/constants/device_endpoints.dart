@@ -9,7 +9,7 @@ String get softApSsidPrefix =>
 
 /// Seller MQTT host embedded into device during SoftAP setup (not a home broker).
 String get sellerMqttHost =>
-    dotenv.env['MQTT_BROKER_HOST'] ?? 'localhost';
+    dotenv.env['MQTT_BROKER_HOST'] ?? 'socket.aale.ir';
 
 int get sellerMqttPort =>
     int.tryParse(dotenv.env['MQTT_BROKER_PORT'] ?? '1883') ?? 1883;

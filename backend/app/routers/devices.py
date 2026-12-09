@@ -56,6 +56,8 @@ async def _device_to_response(
             connectivity=device.state.connectivity,
             last_changed_at=device.state.last_changed_at,
             last_seen_at=device.state.last_seen_at,
+            fault=device.state.fault,
+            offline_reason=device.state.offline_reason,
         )
     net = getattr(device, "network_config", None)
     return DeviceResponse(
@@ -114,6 +116,7 @@ async def list_devices(
 @router.post("/register", response_model=DeviceResponse, status_code=status.HTTP_201_CREATED)
 async def register_device(
     body: DeviceRegisterRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -195,6 +198,15 @@ async def register_device(
     await create_device_event(db, device.id, "provisioned", initiator="user", initiator_id=user.id)
     await db.commit()
     await db.refresh(device)
+    # The plug usually reached the broker before it was registered, and the
+    # broker does not resend its retained "online" to us. Ask it to report
+    # now so the app sees it online right away (firmware 2.x).
+    mqtt = getattr(request.app.state, "mqtt", None)
+    if mqtt is not None and mqtt.is_connected:
+        try:
+            await mqtt.publish_command(device.serial, "power", "status")
+        except Exception:
+            logger.warning("Status ping to %s failed", device.serial)
     return await _device_to_response(device)
 
 
@@ -346,6 +358,8 @@ async def get_device_state(
         power_consumption=state.power_consumption,
         last_changed_at=state.last_changed_at,
         last_seen_at=state.last_seen_at,
+        fault=state.fault,
+        offline_reason=state.offline_reason,
     )
 
 

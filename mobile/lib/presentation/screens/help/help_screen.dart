@@ -88,9 +88,17 @@ class HelpScreen extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => context.push('/provision'),
+              onPressed: () => context.push('/provision/ap-setup'),
               icon: const Icon(Icons.add),
               label: Text(l10n.addDevice),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton(
+              onPressed: () => context.push('/provision/claim'),
+              child: Text(l10n.provisionClaimAdvanced),
             ),
           ),
           const SizedBox(height: 16),

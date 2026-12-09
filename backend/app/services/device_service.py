@@ -65,7 +65,7 @@ async def get_device_by_serial(db: AsyncSession, serial: str) -> Device | None:
 
 
 async def update_device_state(
-    db: AsyncSession, device_id: uuid.UUID, data: dict
+    db: AsyncSession, device_id: uuid.UUID, data: dict, fresh: bool = True
 ) -> DeviceState:
     state = await db.get(DeviceState, device_id)
     if state is None:
@@ -82,6 +82,14 @@ async def update_device_state(
             state.connectivity = data["connectivity"]
             state.last_changed_at = datetime.now(timezone.utc)
 
+    if data.get("connectivity") == "online":
+        state.offline_reason = None
+    elif data.get("connectivity") == "offline" and "offline_reason" in data:
+        state.offline_reason = str(data["offline_reason"])[:20]
+
+    if data.get("fault") in ("ok", "error"):
+        state.fault = data["fault"]
+
     if "voltage" in data:
         state.voltage = float(data["voltage"])
     if "current" in data:
@@ -89,7 +97,8 @@ async def update_device_state(
     if "power_consumption" in data:
         state.power_consumption = float(data["power_consumption"])
 
-    state.last_seen_at = datetime.now(timezone.utc)
+    if fresh:
+        state.last_seen_at = datetime.now(timezone.utc)
     return state
 
 
@@ -144,7 +153,9 @@ async def upsert_device_network(
     return config
 
 
-async def handle_state_message(db: AsyncSession, serial: str, data: dict) -> uuid.UUID | None:
+async def handle_state_message(
+    db: AsyncSession, serial: str, data: dict, fresh: bool = True
+) -> uuid.UUID | None:
     device = await get_device_by_serial(db, serial)
     if device is None:
         logger.warning("State from unknown device serial=%s", serial)
@@ -153,10 +164,21 @@ async def handle_state_message(db: AsyncSession, serial: str, data: dict) -> uui
     existing = await db.get(DeviceState, device.id)
     prev_power = existing.power if existing else None
 
-    state = await update_device_state(db, device.id, data)
+    state = await update_device_state(db, device.id, data, fresh=fresh)
     await upsert_device_network(db, device.id, data)
 
-    if prev_power is not None and state.power != prev_power:
+    fw = data.get("fw") or data.get("firmware_version")
+    if (
+        isinstance(fw, str)
+        and fw.strip()
+        and (device.firmware_version or "").lower() != "virtual"
+        and device.firmware_version != fw.strip()[:20]
+    ):
+        device.firmware_version = fw.strip()[:20]
+
+    # Firmware 2.x sends its own tele/.../event for every switch (it carries
+    # "src"); only derive an event here for older firmware that does not.
+    if prev_power is not None and state.power != prev_power and "src" not in data:
         await create_device_event(
             db,
             device_id=device.id,
@@ -166,6 +188,13 @@ async def handle_state_message(db: AsyncSession, serial: str, data: dict) -> uui
         )
 
     return device.id
+
+
+def initiator_from_src(src) -> str:
+    """Who switched the plug, from the firmware's "src" field."""
+    if src in ("mqtt", "http_lan", "http_ap", "app"):
+        return "user"      # from the app (cloud, home Wi-Fi or plug hotspot)
+    return "device"        # physical button, boot restore, unknown
 
 
 async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uuid.UUID | None:
@@ -188,7 +217,7 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
         db,
         device_id=device.id,
         event_type=event_type,
-        initiator="device",
+        initiator=initiator_from_src(data.get("src")),
         payload={k: v for k, v in data.items() if k not in ("type", "occurred_at")},
         occurred_at=occurred_at,
     )
@@ -200,19 +229,40 @@ async def handle_event_message(db: AsyncSession, serial: str, data: dict) -> uui
         await update_device_state(db, device.id, {"connectivity": "online"})
         await upsert_device_network(db, device.id, data)
     elif event_type == "device_offline":
-        await update_device_state(db, device.id, {"connectivity": "offline"})
+        await update_device_state(
+            db, device.id,
+            {"connectivity": "offline", "offline_reason": str(data.get("reason") or "lost")},
+        )
+    elif event_type in ("fault", "fault_cleared"):
+        await update_device_state(
+            db, device.id, {"fault": "error" if event_type == "fault" else "ok"}
+        )
 
     return device.id
 
 
-async def handle_availability_message(db: AsyncSession, serial: str, data: dict) -> uuid.UUID | None:
+async def handle_availability_message(
+    db: AsyncSession, serial: str, data: dict, fresh: bool = True
+) -> uuid.UUID | None:
     device = await get_device_by_serial(db, serial)
     if device is None:
         logger.warning("Availability from unknown device serial=%s", serial)
         return None
 
     status = availability_status(data)
-    await update_device_state(db, device.id, {"connectivity": status})
+    existing = await db.get(DeviceState, device.id)
+    if not fresh and existing is not None and existing.connectivity == status:
+        return device.id  # replayed news we already know: no duplicate event
+    payload = {k: v for k, v in data.items() if k not in ("status", "connectivity")}
+    update: dict = {"connectivity": status}
+    if status == "offline":
+        # Firmware 2.1.1+: "lost" from the broker's last-will (power or Wi-Fi
+        # cut), "reset"/"wifi" said by the plug itself. Older firmware: none.
+        update["offline_reason"] = str(data.get("reason") or "lost")
+        payload.setdefault("reason", update["offline_reason"])
+    elif existing is not None and existing.offline_reason:
+        payload["was_offline_because"] = existing.offline_reason
+    await update_device_state(db, device.id, update, fresh=fresh)
     await upsert_device_network(db, device.id, data)
 
     await create_device_event(
@@ -220,11 +270,7 @@ async def handle_availability_message(db: AsyncSession, serial: str, data: dict)
         device_id=device.id,
         event_type=f"device_{status}",
         initiator="device",
-        payload={
-            k: v
-            for k, v in data.items()
-            if k not in ("status", "connectivity")
-        },
+        payload=payload,
     )
 
     return device.id

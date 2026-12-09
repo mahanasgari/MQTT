@@ -6,3 +6,5 @@
 #define SELLER_MQTT_PORT 1883
 #define SELLER_MQTT_USER "smartplug-device"
 #define SELLER_MQTT_PASS "change-me-device-pass"
+/* Optional LAN fallback (lab only). Leave empty for customer builds. */
+#define SELLER_MQTT_HOST_ALT ""

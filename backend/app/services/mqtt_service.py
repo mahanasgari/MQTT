@@ -16,6 +16,7 @@ from app.services.device_service import (
     handle_state_message,
     handle_event_message,
     handle_availability_message,
+    availability_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -147,17 +148,27 @@ class MQTTService:
         serial = parts[1]
         suffix = parts[2]
 
+        # A retained message is the broker replaying old news (e.g. after we
+        # reconnect). It must not make a dead plug look alive.
+        retained = bool((properties or {}).get("retain"))
+        if retained and suffix == "event":
+            return
+        if retained and suffix == "online" and availability_status(data) == "online":
+            return
+        if retained and suffix == "state":
+            data = {k: v for k, v in data.items() if k != "connectivity"}
+
         logger.debug("MQTT message topic=%s serial=%s suffix=%s", topic, serial, suffix)
 
         async with async_session_factory() as session:
             try:
                 device_id: uuid.UUID | None = None
                 if suffix == "state":
-                    device_id = await handle_state_message(session, serial, data)
+                    device_id = await handle_state_message(session, serial, data, fresh=not retained)
                 elif suffix == "event":
                     device_id = await handle_event_message(session, serial, data)
                 elif suffix == "online":
-                    device_id = await handle_availability_message(session, serial, data)
+                    device_id = await handle_availability_message(session, serial, data, fresh=not retained)
                 else:
                     logger.debug("Ignored topic suffix: %s", suffix)
                     return
@@ -166,9 +177,12 @@ class MQTTService:
 
                 if device_id is not None:
                     pending = self._pending_power.get(serial)
+                    # Firmware publishes tele/.../state retained; confirm on
+                    # matching src/power regardless of the retain flag.
                     if (
-                        pending and suffix == "state" and data.get("src") == "mqtt"
-                        and not properties.get("retain")
+                        pending
+                        and suffix == "state"
+                        and data.get("src") == "mqtt"
                     ):
                         expected, confirmation = pending
                         if data.get("power") == expected and not confirmation.done():

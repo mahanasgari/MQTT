@@ -251,7 +251,7 @@ abstract class AppLocalizations {
   /// No description provided for @provisionHowSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Choose a setup method. You’ll connect the plug to your home’s 2.4 GHz Wi‑Fi, then control it from the app.'**
+  /// **'Connect the plug to your home’s 2.4 GHz Wi‑Fi through its setup network, then control it from the app.'**
   String get provisionHowSubtitle;
 
   /// No description provided for @provisionWifi.
@@ -263,7 +263,7 @@ abstract class AppLocalizations {
   /// No description provided for @provisionWifiSub.
   ///
   /// In en, this message translates to:
-  /// **'Recommended · Send your Wi‑Fi details to the plug and bring it online'**
+  /// **'Join the plug’s setup Wi‑Fi, send your home network, and bring it online'**
   String get provisionWifiSub;
 
   /// No description provided for @provisionClaim.
@@ -277,6 +277,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Have a pairing code? Enter the serial number and code from your plug’s label'**
   String get provisionClaimSub;
+
+  /// No description provided for @provisionClaimAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Other way: pairing code (advanced)'**
+  String get provisionClaimAdvanced;
 
   /// No description provided for @claimLinkCopied.
   ///
@@ -929,7 +935,7 @@ abstract class AppLocalizations {
   /// No description provided for @apStepSerial.
   ///
   /// In en, this message translates to:
-  /// **'Serial'**
+  /// **'Plug'**
   String get apStepSerial;
 
   /// No description provided for @apStepConnect.
@@ -1139,20 +1145,32 @@ abstract class AppLocalizations {
   /// No description provided for @apSerialOnlineTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enter serial while online'**
+  /// **'Find your plug'**
   String get apSerialOnlineTitle;
 
   /// No description provided for @apSerialOnlineBody.
   ///
   /// In en, this message translates to:
-  /// **'Stay on home Wi‑Fi or mobile data. We fetch a pairing token from the cloud before you join the plug\'s setup network (which has no internet).'**
+  /// **'We look for the plug’s setup Wi‑Fi (SmartPlug-XXXX), read it automatically, then prepare your account while you still have internet.'**
   String get apSerialOnlineBody;
 
   /// No description provided for @apSerialContinue.
   ///
   /// In en, this message translates to:
-  /// **'Get token & continue'**
+  /// **'Continue'**
   String get apSerialContinue;
+
+  /// No description provided for @enterSerialManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter serial manually'**
+  String get enterSerialManually;
+
+  /// No description provided for @plugSerialFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Found plug {serial}'**
+  String plugSerialFound(String serial);
 
   /// No description provided for @preparingToken.
   ///

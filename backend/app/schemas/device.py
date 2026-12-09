@@ -8,6 +8,8 @@ class DeviceStateResponse(BaseModel):
     connectivity: str
     last_changed_at: datetime
     last_seen_at: datetime
+    fault: str | None = None
+    offline_reason: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -20,6 +22,8 @@ class DeviceFullStateResponse(BaseModel):
     power_consumption: float | None = None
     last_changed_at: datetime
     last_seen_at: datetime
+    fault: str | None = None
+    offline_reason: str | None = None
 
     model_config = {"from_attributes": True}
 

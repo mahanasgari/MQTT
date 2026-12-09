@@ -50,6 +50,13 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
     if (_deviceId == null || _deviceId != deviceId) return;
     final lanIp = data['lan_ip'] as String? ?? data['ip'] as String?;
     final wifiSsid = data['wifi_ssid'] as String? ?? data['ssid'] as String?;
+    // Live messages from the plug carry no timestamps: a power change means
+    // "changed now", and any message means "seen now".
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final current = state.valueOrNull?.state;
+    final newPower = data['power'] as String?;
+    final changedAt = data['last_changed_at'] as String? ??
+        ((newPower != null && current != null && newPower != current.power) ? nowIso : null);
     final updated = state.whenOrNull(
       data: (device) => device.copyWith(
         lanIp: (lanIp != null && lanIp.isNotEmpty) ? lanIp : null,
@@ -57,15 +64,20 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
             (wifiSsid != null && wifiSsid.isNotEmpty) ? wifiSsid : null,
         state: device.state != null
             ? device.state!.copyWith(
-                power: data['power'] as String?,
+                power: newPower,
                 connectivity: data['connectivity'] as String?,
-                lastChangedAt: data['last_changed_at'] as String?,
+                lastChangedAt: changedAt,
+                lastSeenAt: nowIso,
+                fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
               )
             : DeviceState(
                 power: data['power'] as String? ?? 'off',
                 connectivity: data['connectivity'] as String? ?? 'offline',
                 lastChangedAt: data['last_changed_at'] as String? ?? '',
                 lastSeenAt: '',
+                fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
               ),
       ),
     );
@@ -73,6 +85,15 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
       state = AsyncValue.data(updated);
     }
   }
+}
+
+/// Fault from a live message: state carries "fault", events say fault/fault_cleared.
+String? _faultFrom(Map<String, dynamic> data) {
+  final f = data['fault'];
+  if (f == 'ok' || f == 'error') return f as String;
+  if (data['type'] == 'fault') return 'error';
+  if (data['type'] == 'fault_cleared') return 'ok';
+  return null;
 }
 
 final deviceDetailProvider =

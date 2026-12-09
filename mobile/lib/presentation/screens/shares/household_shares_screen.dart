@@ -193,17 +193,22 @@ class _HouseholdSharesScreenState
       return;
     }
     setState(() => _creating = true);
-    final success = await ref
+    final errorMsg = await ref
         .read(householdShareListProvider.notifier)
         .create(phone, _selectedPermission);
     if (!mounted) return;
     setState(() {
       _creating = false;
-      if (success) {
+      if (errorMsg == null) {
         _phoneController.clear();
         _showForm = false;
       }
     });
+    if (errorMsg != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMsg)),
+      );
+    }
   }
 
   Widget _shareTile(Share share, AppLocalizations l10n) {
@@ -226,7 +231,15 @@ class _HouseholdSharesScreenState
         ),
         trailing: TextButton(
           onPressed: () async {
-            await ref.read(householdShareListProvider.notifier).revoke(share.id);
+            final err = await ref
+                .read(householdShareListProvider.notifier)
+                .revoke(share.id);
+            if (!context.mounted) return;
+            if (err != null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(err)),
+              );
+            }
           },
           child: Text(l10n.revoke),
         ),

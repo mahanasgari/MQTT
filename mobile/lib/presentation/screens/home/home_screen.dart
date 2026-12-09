@@ -109,7 +109,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
 
     return Scaffold(
       floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/provision'),
+        onPressed: () => context.push('/provision/ap-setup'),
         tooltip: l10n.addDevice,
         child: const Icon(Icons.add),
       ),
@@ -338,7 +338,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
                                 const SizedBox(height: 24),
                                 ElevatedButton.icon(
                                   onPressed: () =>
-                                      context.push('/provision'),
+                                      context.push('/provision/ap-setup'),
                                   icon: const Icon(Icons.add, size: 18),
                                   label: Text(l10n.addDevice),
                                 ),
@@ -372,7 +372,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
                         return Padding(
                           padding: const EdgeInsets.only(top: 8, bottom: 80),
                           child: TextButton.icon(
-                            onPressed: () => context.push('/provision'),
+                            onPressed: () => context.push('/provision/ap-setup'),
                             icon: const Icon(Icons.add),
                             label: Text(l10n.addAnotherDevice),
                           ),

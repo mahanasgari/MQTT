@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/models/api_error.dart';
 import '../../data/models/share_models.dart';
 import '../../data/repositories/share_repository.dart';
 
@@ -24,8 +25,9 @@ class DeviceShareListNotifier extends AsyncNotifier<List<Share>> {
     state = await AsyncValue.guard(() => _repo.listDeviceShares(_deviceId!));
   }
 
-  Future<bool> create(String phone, String permission) async {
-    if (_deviceId == null) return false;
+  /// Returns null on success, otherwise an error message (P2-07).
+  Future<String?> create(String phone, String permission) async {
+    if (_deviceId == null) return 'No device selected';
     try {
       await _repo.create(ShareCreateRequest(
         targetPhone: phone,
@@ -34,19 +36,23 @@ class DeviceShareListNotifier extends AsyncNotifier<List<Share>> {
         permission: permission,
       ));
       await refresh();
-      return true;
-    } catch (_) {
-      return false;
+      return null;
+    } on ApiError catch (e) {
+      return e.detail;
+    } catch (e) {
+      return e.toString();
     }
   }
 
-  Future<bool> revoke(String id) async {
+  Future<String?> revoke(String id) async {
     try {
       await _repo.revoke(id);
       await refresh();
-      return true;
-    } catch (_) {
-      return false;
+      return null;
+    } on ApiError catch (e) {
+      return e.detail;
+    } catch (e) {
+      return e.toString();
     }
   }
 }
@@ -74,23 +80,27 @@ class IncomingShareListNotifier extends AsyncNotifier<List<Share>> {
     state = await AsyncValue.guard(() => _fetch());
   }
 
-  Future<bool> accept(String id) async {
+  Future<String?> accept(String id) async {
     try {
       await _repo.accept(id);
       await refresh();
-      return true;
-    } catch (_) {
-      return false;
+      return null;
+    } on ApiError catch (e) {
+      return e.detail;
+    } catch (e) {
+      return e.toString();
     }
   }
 
-  Future<bool> decline(String id) async {
+  Future<String?> decline(String id) async {
     try {
       await _repo.decline(id);
       await refresh();
-      return true;
-    } catch (_) {
-      return false;
+      return null;
+    } on ApiError catch (e) {
+      return e.detail;
+    } catch (e) {
+      return e.toString();
     }
   }
 }
@@ -127,8 +137,8 @@ class HouseholdShareListNotifier extends AsyncNotifier<List<Share>> {
     await fetch(_householdId!);
   }
 
-  Future<bool> create(String phone, String permission) async {
-    if (_householdId == null) return false;
+  Future<String?> create(String phone, String permission) async {
+    if (_householdId == null) return 'No household selected';
     try {
       await _repo.create(ShareCreateRequest(
         targetPhone: phone,
@@ -137,19 +147,23 @@ class HouseholdShareListNotifier extends AsyncNotifier<List<Share>> {
         permission: permission,
       ));
       await refresh();
-      return true;
-    } catch (_) {
-      return false;
+      return null;
+    } on ApiError catch (e) {
+      return e.detail;
+    } catch (e) {
+      return e.toString();
     }
   }
 
-  Future<bool> revoke(String id) async {
+  Future<String?> revoke(String id) async {
     try {
       await _repo.revoke(id);
       await refresh();
-      return true;
-    } catch (_) {
-      return false;
+      return null;
+    } on ApiError catch (e) {
+      return e.detail;
+    } catch (e) {
+      return e.toString();
     }
   }
 }

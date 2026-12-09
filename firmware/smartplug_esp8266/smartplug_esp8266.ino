@@ -1,13 +1,44 @@
 /**
- * SmartPlug ESP8266 — SoftAP/LAN HTTP + seller MQTT client
- * Customers never run a local MQTT broker.
+ * AALE SmartPlug — ESP8266 firmware v2
  *
- * SoftAP SSID: SmartPlug-<chipid>
- * http://192.168.4.1/v1/info|state|power|setup
+ * One radio rule: during setup the plug is EITHER a SoftAP (phone joins it)
+ * OR a Wi-Fi client (joins the home router). Never both at once while
+ * provisioning — that is what made the 1.0.x line unreliable.
+ *
+ * States
+ *   SETUP       SoftAP "SmartPlug-XXXX" (open) at 192.168.4.1, captive page.
+ *               LED: fast blink (5/s).  Relay clicks once on entry.
+ *   CONNECTING  Wi-Fi client only, trying the saved router.
+ *               LED: medium blink (1/s).
+ *   ONLINE      Joined router. LAN HTTP + seller MQTT (cloud).
+ *               LED: one short blink every 5 s when the server is connected,
+ *                    double blink every 2 s when Wi-Fi is up but server is not.
+ *   AP_FALLBACK Saved router unreachable for a while (power cut, router off):
+ *               SoftAP for local ON/OFF without a router; retries the router
+ *               every few minutes. LED: fast blink.
+ *
+ * Button (FLASH / GPIO0)
+ *   short press  toggle relay
+ *   hold 5 s     forget Wi-Fi -> SETUP (serial and pairing data kept)
+ *
+ * HTTP (SoftAP and LAN)
+ *   GET  /v1/info   serial, fw, mode, power, mqtt, ip, wifi_ssid, last_error
+ *   GET  /v1/state  {"power":"on|off"}
+ *   POST /v1/power  {"power":"on|off"}            (X-Device-Token on LAN)
+ *   POST /v1/setup  {"ssid","password",[mqtt_*],[pairing_token|local_token]}
+ *   POST /v1/reset  forget Wi-Fi (SoftAP or valid token only)
+ *
+ * MQTT (seller broker only; customers never run one)
+ *   pub tele/{serial}/online (retained, LWT), tele/{serial}/state, /event
+ *   sub cmnd/{serial}/power  ("on"/"off" or {"power":"on"})
+ *
+ * Updates over Wi-Fi: ArduinoOTA, host "smartplug-xxxx", password = OTA_PASS.
  */
 
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
+#include <DNSServer.h>
+#include <ArduinoOTA.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <EEPROM.h>
@@ -27,36 +58,80 @@
 #ifndef SELLER_MQTT_PASS
 #define SELLER_MQTT_PASS ""
 #endif
-#ifndef FACTORY_CLEAR_WIFI
-#define FACTORY_CLEAR_WIFI 0
+// Optional second broker address, tried when the first cannot be reached
+// (office LAN without hairpin NAT). Leave empty for customer builds.
+#ifndef SELLER_MQTT_HOST_ALT
+#define SELLER_MQTT_HOST_ALT ""
+#endif
+#ifndef OTA_PASS
+#define OTA_PASS "aale-ota"
 #endif
 
-#ifdef RELAY_PIN
-#undef RELAY_PIN
-#endif
-#define RELAY_PIN 5          // GPIO5 = D1 on NodeMCU
+#define FW_VERSION "2.1.1"
+// Board selection: -DBOARD_AALE for the AALE plug, -DBOARD_ESP01S for
+// ESP-01S relay boards, nothing for a NodeMCU/Wemos dev board.
+#ifdef BOARD_AALE
+// GPIO1 (TX) and GPIO3 (RX) are used as I/O, so this build has no serial log.
+#define RELAY_PIN 3          // RX pin drives the relay
+#ifndef RELAY_ACTIVE_HIGH
 #define RELAY_ACTIVE_HIGH 1
-#define MIRROR_LED 1
+#endif
+#define LED_PIN 1            // TX pin: status LED
+#define BUTTON_PIN 0         // key, active-low: tap = on/off, hold 5 s = reset
+#define FAULT_PIN 2          // 1 = OK, 0 = fault (must be 1 at power-up to boot)
+#define NO_SERIAL
+#elif defined(BOARD_ESP01S)
+#define RELAY_PIN 0          // ESP-01S relay board drives the relay from GPIO0
+#ifndef RELAY_ACTIVE_HIGH
+#define RELAY_ACTIVE_HIGH 0  // most ESP-01S relay boards: GPIO0 LOW = relay ON
+#endif
+#define LED_PIN 2            // blue LED on the ESP-01S, active-low
+#define BUTTON_PIN -1        // no button: power-cycle 3x quickly to reset Wi-Fi
+#else
+#define RELAY_PIN 5          // D1
+#define RELAY_ACTIVE_HIGH 1
+#define LED_PIN 2            // on-board LED, active-low
+#define BUTTON_PIN 0         // FLASH button, active-low
+#endif
+#ifndef FAULT_PIN
+#define FAULT_PIN -1
+#endif
+#ifndef LED_ACTIVE_LOW
+#define LED_ACTIVE_LOW 1     // LED to VCC through a resistor: LOW = lit
+#endif
+#ifdef NO_SERIAL
+#define LOGF(...) do {} while (0)
+#define LOGLN(x) do {} while (0)
+#else
+#define LOGF(...) Serial.printf(__VA_ARGS__)
+#define LOGLN(x) Serial.println(x)
+#endif
+#define QUICK_BOOTS 3        // power-cycles within QUICK_BOOT_MS -> forget Wi-Fi
+#define QUICK_BOOT_MS 8000UL
 
-String gSerial = "SP00000000";
-String gLocalToken = "";
-String gFw = "1.0.0";
-String gSsid = "";
-String gPass = "";
-String gMqttHost = "";
-uint16_t gMqttPort = 1883;
-String gMqttUser = "";
-String gMqttPass = "";
-bool gPowerOn = false;
-bool gMqttConnected = false;
+// Timings (ms)
+#define JOIN_TIMEOUT_FIRST 30000UL   // right after the app sent credentials
+#define JOIN_TIMEOUT_BOOT 45000UL    // saved creds after power-up
+#define FALLBACK_AP_TIME 180000UL    // stay in SoftAP fallback before retrying
+#define SETUP_RETRY_TIME 600000UL    // failed first join: let the user fix it first
+#define LONG_PRESS_MS 5000UL
 
-ESP8266WebServer server(80);
-WiFiClient wifiClient;
-PubSubClient mqtt(wifiClient);
-
-// Packed so ESP8266 EEPROM.put/get never disagree on padding.
+// ---------------------------------------------------------------- storage
 struct __attribute__((packed)) Persist {
-  char magic[4];  // "SP2\0"
+  char magic[4];  // "SP3"
+  char ssid[33];
+  char pass[65];
+  char token[97];
+  char mqttHost[65];
+  uint16_t mqttPort;
+  char mqttUser[33];
+  char mqttPass[65];
+  uint8_t power;
+};
+
+// Layout written by firmware 1.0.x ("SP2") — migrated on first boot.
+struct __attribute__((packed)) PersistV2 {
+  char magic[4];
   char ssid[33];
   char pass[65];
   char serial[17];
@@ -69,447 +144,677 @@ struct __attribute__((packed)) Persist {
   uint8_t hasWifi;
 };
 
-void applyRelay(bool on) {
-  gPowerOn = on;
-  digitalWrite(RELAY_PIN, (RELAY_ACTIVE_HIGH ? on : !on) ? HIGH : LOW);
-#if MIRROR_LED
-  digitalWrite(LED_BUILTIN, on ? LOW : HIGH);  // active-low LED
-#endif
+Persist cfg;
+
+// ---------------------------------------------------------------- runtime
+enum State { ST_SETUP, ST_CONNECTING, ST_ONLINE, ST_AP_FALLBACK };
+State state = ST_SETUP;
+unsigned long stateSince = 0;
+unsigned long joinTimeout = JOIN_TIMEOUT_BOOT;
+bool joinIsFirst = false;      // credentials just arrived from the app
+String serialNo;
+String apName;
+String lastError = "";         // wrong_password | no_ssid | timeout | ""
+bool powerOn = false;
+bool restartPending = false;
+unsigned long restartAt = 0;
+bool joinPending = false;
+unsigned long joinAt = 0;
+
+ESP8266WebServer server(80);
+DNSServer dns;
+WiFiClient netClient;
+PubSubClient mqtt(netClient);
+unsigned long lastMqttTry = 0;
+
+// ---------------------------------------------------------------- helpers
+static void copyStr(char *dst, size_t n, const String &s) {
+  memset(dst, 0, n);
+  strncpy(dst, s.c_str(), n - 1);
 }
 
-void saveAll() {
-  Persist p{};
-  memset(&p, 0, sizeof(p));
-  memcpy(p.magic, "SP2", 3);
-  p.magic[3] = '\0';
-  strncpy(p.ssid, gSsid.c_str(), sizeof(p.ssid) - 1);
-  strncpy(p.pass, gPass.c_str(), sizeof(p.pass) - 1);
-  strncpy(p.serial, gSerial.c_str(), sizeof(p.serial) - 1);
-  strncpy(p.token, gLocalToken.c_str(), sizeof(p.token) - 1);
-  strncpy(p.mqttHost, gMqttHost.c_str(), sizeof(p.mqttHost) - 1);
-  p.mqttPort = gMqttPort;
-  strncpy(p.mqttUser, gMqttUser.c_str(), sizeof(p.mqttUser) - 1);
-  strncpy(p.mqttPass, gMqttPass.c_str(), sizeof(p.mqttPass) - 1);
-  p.power = gPowerOn ? 1 : 0;
-  p.hasWifi = gSsid.length() > 0 ? 1 : 0;
-  EEPROM.put(0, p);
-  if (!EEPROM.commit()) {
-    Serial.println("EEPROM commit failed");
-  } else {
-    Serial.printf("EEPROM saved ssid='%s' hasWifi=%u\n", p.ssid, p.hasWifi);
-  }
-}
-
-void savePower(bool on) {
-  Persist p{};
-  EEPROM.get(0, p);
-  if (memcmp(p.magic, "SP2", 3) != 0) {
-    // Do not invent an empty Wi‑Fi record — only persist power with
-    // whatever globals already hold (setup may not have run yet).
-    if (gSsid.length() == 0) {
-      applyRelay(on);
-      return;
-    }
-    saveAll();
-    return;
-  }
-  p.power = on ? 1 : 0;
-  EEPROM.put(0, p);
+void saveCfg() {
+  EEPROM.put(0, cfg);
   EEPROM.commit();
 }
 
-void loadAll() {
-  Persist p{};
-  EEPROM.get(0, p);
-  if (memcmp(p.magic, "SP2", 3) != 0) {
-    Serial.println("EEPROM empty/invalid");
-    return;
+void loadCfg() {
+  EEPROM.get(0, cfg);
+  if (memcmp(cfg.magic, "SP3", 3) == 0) return;
+
+  PersistV2 old;
+  EEPROM.get(0, old);
+  bool hadOld = memcmp(old.magic, "SP2", 3) == 0;
+  memset(&cfg, 0, sizeof(cfg));
+  memcpy(cfg.magic, "SP3", 3);
+  if (hadOld) {
+    memcpy(cfg.ssid, old.ssid, sizeof(cfg.ssid));
+    memcpy(cfg.pass, old.pass, sizeof(cfg.pass));
+    memcpy(cfg.token, old.token, sizeof(old.token));
+    memcpy(cfg.mqttHost, old.mqttHost, sizeof(cfg.mqttHost));
+    cfg.mqttPort = old.mqttPort;
+    memcpy(cfg.mqttUser, old.mqttUser, sizeof(cfg.mqttUser));
+    memcpy(cfg.mqttPass, old.mqttPass, sizeof(cfg.mqttPass));
+    cfg.power = old.power;
   }
-  gSsid = String(p.ssid);
-  gPass = String(p.pass);
-  if (strlen(p.serial) > 0) gSerial = String(p.serial);
-  gLocalToken = String(p.token);
-  gMqttHost = String(p.mqttHost);
-  gMqttPort = p.mqttPort ? p.mqttPort : 1883;
-  gMqttUser = String(p.mqttUser);
-  gMqttPass = String(p.mqttPass);
-  applyRelay(p.power == 1);
-  Serial.printf("EEPROM load ssid='%s' hasWifi=%u mqtt=%s\n", p.ssid,
-                p.hasWifi, p.mqttHost);
+  cfg.ssid[32] = cfg.pass[64] = cfg.token[96] = 0;
+  cfg.mqttHost[64] = cfg.mqttUser[32] = cfg.mqttPass[64] = 0;
+  saveCfg();
+}
+
+bool hasWifi() { return cfg.ssid[0] != 0; }
+
+void ledSet(bool lit) { digitalWrite(LED_PIN, (lit == (LED_ACTIVE_LOW != 0)) ? LOW : HIGH); }
+
+void relayWrite(bool on) {
+  digitalWrite(RELAY_PIN, (RELAY_ACTIVE_HIGH ? on : !on) ? HIGH : LOW);
+}
+
+const char *stateName() {
+  switch (state) {
+    case ST_SETUP: return "setup";
+    case ST_CONNECTING: return "connecting";
+    case ST_ONLINE: return "online";
+    default: return "ap_fallback";
+  }
 }
 
 void publishState(const char *src);
 
 void setPower(bool on, const char *src) {
-  applyRelay(on);
-  savePower(on);
+  powerOn = on;
+  relayWrite(on);
+  if (cfg.power != (on ? 1 : 0)) {
+    cfg.power = on ? 1 : 0;
+    saveCfg();
+  }
   publishState(src);
 }
 
-bool tokenOk() {
-  // Open until paired. After pairing, require matching token when the
-  // client sends X-Device-Token. ESP8266WebServer often drops custom
-  // headers, so missing header still allows local LAN/SoftAP control.
-  if (gLocalToken.length() == 0) return true;
-  if (!server.hasHeader("X-Device-Token")) return true;
-  return server.header("X-Device-Token") == gLocalToken;
-}
-
-void sendJson(int code, const String &body) {
-  server.send(code, "application/json", body);
-}
-
-void handleInfo() {
-  if (!tokenOk()) {
-    sendJson(401, "{\"ok\":false}");
-    return;
-  }
-  String mode = (WiFi.status() == WL_CONNECTED) ? "sta" : "ap";
-  String ip = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString()
-                                              : WiFi.softAPIP().toString();
-  String body = String("{\"serial\":\"") + gSerial + "\",\"fw\":\"" + gFw +
-                "\",\"mode\":\"" + mode + "\",\"power\":\"" +
-                (gPowerOn ? "on" : "off") + "\",\"mqtt\":" +
-                (gMqttConnected ? "true" : "false") + ",\"ip\":\"" + ip + "\"}";
-  sendJson(200, body);
-}
-
-void handleState() {
-  if (!tokenOk()) {
-    sendJson(401, "{\"ok\":false}");
-    return;
-  }
-  sendJson(200, String("{\"power\":\"") + (gPowerOn ? "on" : "off") + "\"}");
-}
-
-void handlePower() {
-  if (!tokenOk()) {
-    sendJson(401, "{\"ok\":false}");
-    return;
-  }
-  StaticJsonDocument<128> doc;
-  if (deserializeJson(doc, server.arg("plain"))) {
-    sendJson(400, "{\"ok\":false,\"error\":\"bad_json\"}");
-    return;
-  }
-  const char *pwr = doc["power"] | "";
-  if (strcmp(pwr, "on") && strcmp(pwr, "off")) {
-    sendJson(400, "{\"ok\":false,\"error\":\"bad_power\"}");
-    return;
-  }
-  const char *src =
-      (WiFi.status() == WL_CONNECTED) ? "http_lan" : "http_ap";
-  setPower(strcmp(pwr, "on") == 0, src);
-  sendJson(200, String("{\"ok\":true,\"power\":\"") + pwr + "\"}");
-}
-
-void applySellerMqttDefaults() {
-  if (!gMqttHost.length() && strlen(SELLER_MQTT_HOST))
-    gMqttHost = String(SELLER_MQTT_HOST);
-  if (!gMqttPort) gMqttPort = (uint16_t)SELLER_MQTT_PORT;
-  if (!gMqttUser.length()) {
-    if (strlen(SELLER_MQTT_USER))
-      gMqttUser = String(SELLER_MQTT_USER);
-    else
-      gMqttUser = gSerial;
-  }
-  if (!gMqttPass.length() && strlen(SELLER_MQTT_PASS))
-    gMqttPass = String(SELLER_MQTT_PASS);
-}
-
-void handleSetup() {
-  // HTML form (buyer phone browser) OR JSON (mobile app)
-  if (server.hasArg("ssid") && server.arg("plain").length() == 0) {
-    gSsid = server.arg("ssid");
-    gPass = server.arg("password");
-    if (server.hasArg("serial") && server.arg("serial").length())
-      gSerial = server.arg("serial");
-    applySellerMqttDefaults();
-    if (!gSsid.length()) {
-      sendJson(400, "{\"ok\":false,\"error\":\"ssid_required\"}");
-      return;
-    }
-    saveAll();
-    server.send(200, "text/html",
-                "<html><body style='font-family:sans-serif;text-align:center;"
-                "padding:40px;background:#111;color:#eee'>"
-                "<h2>Saved</h2><p>Joining your Wi‑Fi…</p>"
-                "<p>Reconnect phone to home Wi‑Fi, then open the app.</p>"
-                "</body></html>");
-    delay(800);
-    EEPROM.end();
-    ESP.restart();
-    return;
-  }
-
-  StaticJsonDocument<768> doc;
-  if (deserializeJson(doc, server.arg("plain"))) {
-    sendJson(400, "{\"ok\":false,\"error\":\"bad_json\"}");
-    return;
-  }
-  const char *ssid = doc["ssid"] | "";
-  const char *pass = doc["password"] | "";
-  const char *serial = doc["serial"] | "";
-  const char *token = doc["pairing_token"] | "";
-  const char *mqttHost = doc["mqtt_host"] | "";
-  uint16_t mqttPort = doc["mqtt_port"] | 1883;
-  const char *mqttUser = doc["mqtt_user"] | "";
-  const char *mqttPass = doc["mqtt_pass"] | "";
-  const char *localToken = doc["local_token"] | "";
-
-  if (!strlen(ssid)) {
-    sendJson(400, "{\"ok\":false,\"error\":\"ssid_required\"}");
-    return;
-  }
-
-  gSsid = String(ssid);
-  gPass = String(pass);
-  if (strlen(serial)) gSerial = String(serial);
-  if (strlen(mqttHost)) gMqttHost = String(mqttHost);
-  gMqttPort = mqttPort;
-  if (strlen(mqttUser))
-    gMqttUser = String(mqttUser);
-  else if (gSerial.length())
-    gMqttUser = gSerial;
-  if (strlen(mqttPass)) gMqttPass = String(mqttPass);
-  // Allow clearing token with "local_token": ""
-  if (doc.containsKey("local_token"))
-    gLocalToken = String(localToken);
-  else if (strlen(token))
-    gLocalToken = String(token);
-  applySellerMqttDefaults();
-
-  saveAll();
-  sendJson(200, "{\"ok\":true,\"rebooting\":true}");
-  delay(800);
-  EEPROM.end();
-  ESP.restart();
-}
-
-void handleRoot() {
-  String p = gPowerOn ? "ON" : "OFF";
-  String mode = (WiFi.status() == WL_CONNECTED) ? "LAN" : "Setup";
-  String html =
-      "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-      "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-      "<title>SmartPlug</title>"
-      "<style>"
-      "body{font-family:sans-serif;text-align:center;padding:24px;"
-      "background:#111;color:#eee;max-width:420px;margin:auto}"
-      "input,button{font-size:18px;padding:12px;margin:6px 0;width:100%;"
-      "box-sizing:border-box;border-radius:8px;border:0}"
-      "button{background:#2a7;color:#fff;font-weight:700}"
-      "a button{width:auto;display:inline-block;padding:16px 28px;margin:8px}"
-      ".off{background:#555}.hint{color:#aaa;font-size:13px;line-height:1.4}"
-      "</style></head><body>"
-      "<h1>SmartPlug " +
-      p +
-      "</h1>"
-      "<p class='hint'>" +
-      mode +
-      " · no home MQTT — cloud is seller-only</p>"
-      "<p><a href='/on'><button>ON</button></a> "
-      "<a href='/off'><button class='off'>OFF</button></a></p>"
-      "<hr style='border-color:#333;margin:24px 0'>"
-      "<h2>Home Wi‑Fi setup</h2>"
-      "<p class='hint'>Use a <b>2.4 GHz</b> network. Then open the mobile app.</p>"
-      "<form method='POST' action='/v1/setup'>"
-      "<input name='ssid' placeholder='Wi‑Fi name (2.4 GHz)' required>"
-      "<input name='password' type='password' placeholder='Wi‑Fi password'>"
-      "<input name='serial' type='hidden' value='" +
-      gSerial +
-      "'>"
-      "<button type='submit'>Save &amp; connect</button>"
-      "</form>"
-      "<p class='hint'>Or use the SmartPlug app while joined to this plug Wi‑Fi.</p>"
-      "</body></html>";
-  server.send(200, "text/html", html);
-}
-
-void handleOn() {
-  setPower(true, WiFi.status() == WL_CONNECTED ? "http_lan" : "http_ap");
-  server.sendHeader("Location", "/");
-  server.send(302, "text/plain", "");
-}
-
-void handleOff() {
-  setPower(false, WiFi.status() == WL_CONNECTED ? "http_lan" : "http_ap");
-  server.sendHeader("Location", "/");
-  server.send(302, "text/plain", "");
-}
-
-// Android/iOS captive-portal probes → open control page
-void handleCaptive() {
-  server.sendHeader("Location", "http://192.168.4.1/");
-  server.send(302, "text/plain", "");
-}
-
-void startHttp() {
-  server.on("/", HTTP_GET, handleRoot);
-  server.on("/on", HTTP_GET, handleOn);
-  server.on("/off", HTTP_GET, handleOff);
-  server.on("/generate_204", HTTP_GET, handleCaptive);
-  server.on("/gen_204", HTTP_GET, handleCaptive);
-  server.on("/hotspot-detect.html", HTTP_GET, handleRoot);
-  server.on("/library/test/success.html", HTTP_GET, handleRoot);
-  server.on("/v1/info", HTTP_GET, handleInfo);
-  server.on("/v1/state", HTTP_GET, handleState);
-  server.on("/v1/power", HTTP_POST, handlePower);
-  server.on("/v1/setup", HTTP_POST, handleSetup);
-  server.on("/configure", HTTP_POST, handleSetup);  // legacy
-  server.begin();
-}
-
+// ---------------------------------------------------------------- radio
 void startSoftAP() {
-  char buf[24];
-  snprintf(buf, sizeof(buf), "SmartPlug-%04X", ESP.getChipId() & 0xFFFF);
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(buf);
-  Serial.printf("SoftAP %s IP %s\n", buf, WiFi.softAPIP().toString().c_str());
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1),
+                    IPAddress(255, 255, 255, 0));
+  WiFi.softAP(apName.c_str(), NULL, 6, false, 4);
+  dns.start(53, "*", IPAddress(192, 168, 4, 1));
 }
 
-// STA first (correct channel), then SoftAP so re-provision still works in-app.
-void joinHomeWifi(unsigned long waitMs) {
-  if (!gSsid.length()) return;
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(gSsid.c_str(), gPass.c_str());
-  Serial.printf("STA -> %s\n", gSsid.c_str());
-  unsigned long t = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t < waitMs) {
-    delay(250);
-    yield();
+void stopSoftAP() {
+  dns.stop();
+  WiFi.softAPdisconnect(true);
+}
+
+// A clean MQTT disconnect does not trigger the broker's last-will, so say
+// "offline" ourselves before leaving (setup / fallback / reset).
+void mqttGoodbye(const char *reason) {
+  if (mqtt.connected()) {
+    mqtt.publish((String("tele/") + serialNo + "/online").c_str(),
+                 (String("{\"status\":\"offline\",\"reason\":\"") + reason + "\"}").c_str(),
+                 true);
+    mqtt.loop();
+    delay(50);
   }
-  if (WiFi.status() == WL_CONNECTED)
-    Serial.printf("STA IP %s\n", WiFi.localIP().toString().c_str());
-  else
-    Serial.println("STA not yet");
+  mqtt.disconnect();
 }
 
-void mqttCallback(char *topic, byte *payload, unsigned int len) {
+void enter(State s) {
+  state = s;
+  stateSince = millis();
+  switch (s) {
+    case ST_SETUP:
+    case ST_AP_FALLBACK:
+      mqttGoodbye(s == ST_SETUP ? "reset" : "wifi");
+      startSoftAP();
+      if (s == ST_SETUP) {  // audible "ready" click, then restore power
+        relayWrite(!powerOn);
+        delay(150);
+        relayWrite(powerOn);
+      }
+      break;
+    case ST_CONNECTING:
+      stopSoftAP();
+      WiFi.mode(WIFI_STA);
+      WiFi.setAutoReconnect(true);
+      WiFi.begin(cfg.ssid, cfg.pass);
+      break;
+    case ST_ONLINE:
+      lastError = "";
+      joinIsFirst = false;
+      lastMqttTry = 0;
+      break;
+  }
+}
+
+void beginJoin(bool first) {
+  joinIsFirst = first;
+  joinTimeout = first ? JOIN_TIMEOUT_FIRST : JOIN_TIMEOUT_BOOT;
+  lastError = "";
+  enter(ST_CONNECTING);
+}
+
+void forgetWifi() {
+  memset(cfg.ssid, 0, sizeof(cfg.ssid));
+  memset(cfg.pass, 0, sizeof(cfg.pass));
+  saveCfg();
+  lastError = "";
+  WiFi.disconnect(true);
+  enter(ST_SETUP);
+}
+
+WiFiEventHandler onDisc;
+void watchDisconnects() {
+  onDisc = WiFi.onStationModeDisconnected([](const WiFiEventStationModeDisconnected &e) {
+    if (state != ST_CONNECTING) return;
+    switch (e.reason) {
+      case WIFI_DISCONNECT_REASON_NO_AP_FOUND: lastError = "no_ssid"; break;
+      case WIFI_DISCONNECT_REASON_AUTH_FAIL:
+      case WIFI_DISCONNECT_REASON_4WAY_HANDSHAKE_TIMEOUT:
+      case WIFI_DISCONNECT_REASON_HANDSHAKE_TIMEOUT:
+      case WIFI_DISCONNECT_REASON_AUTH_EXPIRE: lastError = "wrong_password"; break;
+      default: break;
+    }
+  });
+}
+
+// ---------------------------------------------------------------- fault input
+// FAULT_PIN reads 1 when the hardware is OK and 0 when it reports a fault.
+bool faultActive = false;
+bool faultRaw = false;
+unsigned long faultRawSince = 0;
+#define FAULT_DEBOUNCE_MS 300UL
+
+const char *faultName() {
+  if (FAULT_PIN < 0) return "none";
+  return faultActive ? "error" : "ok";
+}
+
+// ---------------------------------------------------------------- MQTT
+String topic(const char *kind) { return String("tele/") + serialNo + "/" + kind; }
+
+void publishStateOnly(const char *src) {
+  if (!mqtt.connected()) return;
+  String body = String("{\"power\":\"") + (powerOn ? "on" : "off") +
+                "\",\"fault\":\"" + faultName() +
+                "\",\"connectivity\":\"online\",\"ip\":\"" +
+                WiFi.localIP().toString() + "\",\"mac\":\"" + WiFi.macAddress() +
+                "\",\"fw\":\"" FW_VERSION "\",\"rssi\":" + String(WiFi.RSSI()) +
+                ",\"src\":\"" + src + "\"}";
+  mqtt.publish(topic("state").c_str(), body.c_str(), true);
+}
+
+// Power change: state + immutable event.
+void publishState(const char *src) {
+  if (!mqtt.connected()) return;
+  publishStateOnly(src);
+  String ev = String("{\"type\":\"power_") + (powerOn ? "on" : "off") +
+              "\",\"src\":\"" + src + "\"}";
+  mqtt.publish(topic("event").c_str(), ev.c_str());
+}
+
+void onMqtt(char *t, byte *payload, unsigned int len) {
   String msg;
   for (unsigned int i = 0; i < len; i++) msg += (char)payload[i];
   msg.trim();
   msg.toLowerCase();
-  if (msg == "on" || msg.indexOf("\"power\":\"on\"") >= 0)
-    setPower(true, "mqtt");
-  else if (msg == "off" || msg.indexOf("\"power\":\"off\"") >= 0)
-    setPower(false, "mqtt");
+  msg.replace(" ", "");
+  if (msg == "on" || msg.indexOf("\"power\":\"on\"") >= 0) setPower(true, "mqtt");
+  else if (msg == "off" || msg.indexOf("\"power\":\"off\"") >= 0) setPower(false, "mqtt");
+  else if (msg == "toggle") setPower(!powerOn, "mqtt");
+  else if (msg == "status" || msg == "ping") publishStateOnly("status");
 }
 
-void publishState(const char *src) {
-  if (!mqtt.connected()) return;
-  String topic = "tele/" + gSerial + "/state";
-  String body = String("{\"power\":\"") + (gPowerOn ? "on" : "off") +
-                "\",\"connectivity\":\"online\",\"ip\":\"" +
-                WiFi.localIP().toString() + "\",\"mac\":\"" +
-                WiFi.macAddress() + "\",\"fw\":\"" + gFw +
-                "\",\"rssi\":" + String(WiFi.RSSI()) + ",\"src\":\"" + src +
-                "\"}";
-  mqtt.publish(topic.c_str(), body.c_str(), true);
-  String ev = "tele/" + gSerial + "/event";
-  String ebody = String("{\"type\":\"power_") + (gPowerOn ? "on" : "off") +
-                 "\",\"src\":\"" + src + "\"}";
-  mqtt.publish(ev.c_str(), ebody.c_str());
+// Broker login: firmware owns it (the app never ships broker secrets).
+// Try the shared device account first, then the legacy "username = serial".
+const char *mqttUserFor(int i) {
+  if (i == 0 && strlen(SELLER_MQTT_USER)) return SELLER_MQTT_USER;
+  return serialNo.c_str();
+}
+int mqttUserIdx = 0;
+IPAddress brokerIp;
+
+unsigned long mqttBackoff = 3000;
+int mqttHostIdx = 0;
+
+const char *mqttHostFor(int i) {
+  return (i == 1 && strlen(SELLER_MQTT_HOST_ALT)) ? SELLER_MQTT_HOST_ALT : SELLER_MQTT_HOST;
 }
 
-void ensureMqtt() {
-  if (gMqttHost.length() == 0 || WiFi.status() != WL_CONNECTED) {
-    gMqttConnected = false;
-    return;
+unsigned long lastHeartbeat = 0;
+bool firstConnect = true;  // first broker login since power-up
+
+// Why the chip started: tells the server whether the plug lost power.
+const char *bootReason() {
+  switch (ESP.getResetInfoPtr()->reason) {
+    case REASON_DEFAULT_RST: return "power_on";       // power was cut / plugged in
+    case REASON_EXT_SYS_RST: return "reset_pin";
+    case REASON_SOFT_RESTART: return "restart";       // OTA update, reboot
+    case REASON_DEEP_SLEEP_AWAKE: return "wake";
+    default: return "crash";                          // watchdog / exception
   }
+}
+
+void mqttTick() {
   if (mqtt.connected()) {
-    gMqttConnected = true;
+    mqtt.loop();
+    if (millis() - lastHeartbeat > 60000) {  // liveness for the server
+      lastHeartbeat = millis();
+      publishStateOnly("heartbeat");
+    }
     return;
   }
-  mqtt.setServer(gMqttHost.c_str(), gMqttPort);
-  mqtt.setCallback(mqttCallback);
-  String willTopic = "tele/" + gSerial + "/online";
-  const char *user =
-      gMqttUser.length() ? gMqttUser.c_str() : gSerial.c_str();
-  const char *pass = gMqttPass.length() ? gMqttPass.c_str() : NULL;
-  if (!pass) {
-    Serial.println("MQTT missing password — skip");
-    gMqttConnected = false;
+  if (!strlen(SELLER_MQTT_HOST) || !strlen(SELLER_MQTT_PASS)) return;
+  if (lastMqttTry && millis() - lastMqttTry < mqttBackoff) return;
+  lastMqttTry = millis();
+  if (!WiFi.hostByName(mqttHostFor(mqttHostIdx), brokerIp, 2000))
+    brokerIp = IPAddress(0, 0, 0, 0);
+  mqtt.setServer(brokerIp, SELLER_MQTT_PORT);
+  mqtt.setCallback(onMqtt);
+  mqtt.setSocketTimeout(2);
+  mqtt.setKeepAlive(15);  // broker notices a dead plug in ~25 s
+  mqtt.setBufferSize(512);
+  netClient.setTimeout(2000);
+  String will = topic("online");
+  if (brokerIp != IPAddress(0, 0, 0, 0) &&
+      mqtt.connect(serialNo.c_str(), mqttUserFor(mqttUserIdx), SELLER_MQTT_PASS,
+                   will.c_str(), 1, true, "{\"status\":\"offline\",\"reason\":\"lost\"}")) {
+    mqttBackoff = 3000;
+    mqtt.subscribe((String("cmnd/") + serialNo + "/power").c_str(), 1);
+    String online = String("{\"status\":\"online\",\"ip\":\"") +
+                    WiFi.localIP().toString() + "\",\"mac\":\"" + WiFi.macAddress() +
+                    "\",\"firmware_version\":\"" FW_VERSION "\",\"rssi\":" +
+                    String(WiFi.RSSI()) + ",\"reset_reason\":\"" +
+                    (firstConnect ? bootReason() : "reconnect") + "\"}";
+    firstConnect = false;
+    mqtt.publish(will.c_str(), online.c_str(), true);
+    publishStateOnly("boot");
+    lastHeartbeat = millis();
     return;
   }
-  if (mqtt.connect(gSerial.c_str(), user, pass, willTopic.c_str(), 0, true,
-                   "{\"status\":\"offline\"}")) {
-    gMqttConnected = true;
-    String cmd = "cmnd/" + gSerial + "/power";
-    mqtt.subscribe(cmd.c_str());
-    String online =
-        String("{\"status\":\"online\",\"ip\":\"") + WiFi.localIP().toString() +
-        "\",\"mac\":\"" + WiFi.macAddress() + "\",\"firmware_version\":\"" +
-        gFw + "\",\"rssi\":" + String(WiFi.RSSI()) + "}";
-    mqtt.publish(willTopic.c_str(), online.c_str(), true);
-    publishState("boot");
-    Serial.println("MQTT connected");
+  int rc = mqtt.state();  // 4 bad credentials, 5 not authorized, <0 network
+  if (rc == 4 || rc == 5) mqttUserIdx = (mqttUserIdx + 1) % 2;
+  else if (strlen(SELLER_MQTT_HOST_ALT)) mqttHostIdx = (mqttHostIdx + 1) % 2;
+  // Back off so HTTP, button and OTA stay responsive: 3s,6s,12s ... 60s.
+  mqttBackoff = mqttBackoff >= 30000 ? 60000 : mqttBackoff * 2;
+}
+
+void publishFault() {
+  if (!mqtt.connected()) return;
+  publishStateOnly("fault");
+  String ev = String("{\"type\":\"") + (faultActive ? "fault" : "fault_cleared") +
+              "\",\"src\":\"device\",\"fault\":\"" + faultName() + "\"}";
+  mqtt.publish(topic("event").c_str(), ev.c_str());
+}
+
+bool faultReported = false;  // last fault value sent to the broker (OK assumed)
+
+void faultTick() {
+  if (FAULT_PIN < 0) return;
+  bool raw = digitalRead(FAULT_PIN) == LOW;
+  unsigned long now = millis();
+  if (raw != faultRaw) { faultRaw = raw; faultRawSince = now; }
+  if (faultRaw != faultActive && now - faultRawSince >= FAULT_DEBOUNCE_MS)
+    faultActive = faultRaw;
+  // Report each change once MQTT is up (also a fault present at power-on).
+  if (faultActive != faultReported && mqtt.connected()) {
+    faultReported = faultActive;
+    publishFault();
+  }
+}
+
+// ---------------------------------------------------------------- HTTP
+bool fromSoftAP() {
+  IPAddress r = server.client().remoteIP();
+  return r[0] == 192 && r[1] == 168 && r[2] == 4;
+}
+
+bool authorized() {
+  if (!cfg.token[0] || fromSoftAP()) return true;
+  return server.header("X-Device-Token") == String(cfg.token);
+}
+
+void sendJson(int code, const String &body) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.send(code, "application/json", body);
+}
+
+String jsonEscape(const char *s) {
+  String o;
+  for (; *s; s++) {
+    if (*s == '"' || *s == '\\') o += '\\';
+    o += *s;
+  }
+  return o;
+}
+
+// Public: lets the app find and identify the plug. Wi-Fi name only with token.
+void handleInfo() {
+  bool auth = authorized();
+  bool sta = WiFi.status() == WL_CONNECTED;
+  String b = String("{\"serial\":\"") + serialNo + "\",\"fw\":\"" FW_VERSION
+             "\",\"mode\":\"" + (sta ? "sta" : "ap") + "\",\"state\":\"" + stateName() +
+             "\",\"power\":\"" + (powerOn ? "on" : "off") + "\",\"fault\":\"" + faultName() +
+             "\",\"mqtt\":" +
+             (mqtt.connected() ? "true" : "false") + ",\"ip\":\"" +
+             (sta ? WiFi.localIP().toString() : WiFi.softAPIP().toString()) +
+             "\",\"wifi_ssid\":\"" + (auth ? jsonEscape(cfg.ssid) : String("")) + "\",\"has_wifi\":" +
+             (hasWifi() ? "true" : "false") + ",\"last_error\":\"" + lastError +
+             "\",\"rssi\":" + String(sta ? WiFi.RSSI() : 0) + ",\"ap\":\"" + apName +
+             "\",\"uptime\":" + String(millis() / 1000) +
+             ",\"mqtt_rc\":" + String(mqtt.state()) +
+             ",\"broker_ip\":\"" + brokerIp.toString() + "\",\"dns\":\"" +
+             WiFi.dnsIP().toString() + "\",\"gw\":\"" + WiFi.gatewayIP().toString() + "\"}";
+  sendJson(200, b);
+}
+
+void handleState() {
+  if (!authorized()) return sendJson(401, "{\"ok\":false,\"error\":\"token\"}");
+  sendJson(200, String("{\"power\":\"") + (powerOn ? "on" : "off") + "\"}");
+}
+
+void handlePower() {
+  if (!authorized()) return sendJson(401, "{\"ok\":false,\"error\":\"token\"}");
+  StaticJsonDocument<128> doc;
+  String p;
+  if (!deserializeJson(doc, server.arg("plain"))) p = doc["power"] | "";
+  else p = server.arg("power");
+  p.toLowerCase();
+  if (p == "toggle") p = powerOn ? "off" : "on";
+  if (p != "on" && p != "off")
+    return sendJson(400, "{\"ok\":false,\"error\":\"bad_power\"}");
+  setPower(p == "on", state == ST_ONLINE ? "http_lan" : "http_ap");
+  sendJson(200, String("{\"ok\":true,\"power\":\"") + p + "\"}");
+}
+
+void storeCredentials(const String &ssid, const String &pass) {
+  copyStr(cfg.ssid, sizeof(cfg.ssid), ssid);
+  copyStr(cfg.pass, sizeof(cfg.pass), pass);
+}
+
+void handleSetup() {
+  String plain = server.arg("plain");
+  String ssid, pass;
+  bool isForm = !(plain.length() && plain[0] == '{');
+  if (isForm) {
+    ssid = server.arg("ssid");
+    pass = server.arg("password");
   } else {
-    gMqttConnected = false;
+    DynamicJsonDocument doc(1024);
+    if (deserializeJson(doc, plain))
+      return sendJson(400, "{\"ok\":false,\"error\":\"bad_json\"}");
+    ssid = (const char *)(doc["ssid"] | "");
+    pass = (const char *)(doc["password"] | "");
+    if (doc.containsKey("local_token"))
+      copyStr(cfg.token, sizeof(cfg.token), doc["local_token"] | "");
+    else if (doc.containsKey("pairing_token"))
+      copyStr(cfg.token, sizeof(cfg.token), doc["pairing_token"] | "");
+  }
+  ssid.trim();
+  if (!ssid.length()) return sendJson(400, "{\"ok\":false,\"error\":\"ssid_required\"}");
+  if (pass.length() > 0 && pass.length() < 8)
+    return sendJson(400, "{\"ok\":false,\"error\":\"password_too_short\"}");
+
+  storeCredentials(ssid, pass);
+  saveCfg();
+
+  if (isForm) {
+    server.send(200, "text/html",
+                "<html><head><meta name='viewport' content='width=device-width'>"
+                "</head><body style='font-family:sans-serif;text-align:center;"
+                "padding:40px'><h2>Saved</h2><p>The plug is joining your Wi-Fi."
+                "<br>Its light will blink slowly when it is online.</p></body></html>");
+  } else {
+    sendJson(200, String("{\"ok\":true,\"joining\":true,\"serial\":\"") + serialNo + "\"}");
+  }
+  // Let the response reach the phone, then switch radio to client mode.
+  joinPending = true;
+  joinAt = millis() + 1500;
+}
+
+void handleReset() {
+  if (!authorized()) return sendJson(401, "{\"ok\":false,\"error\":\"token\"}");
+  sendJson(200, "{\"ok\":true}");
+  restartPending = true;  // forgetWifi after response
+  restartAt = millis() + 500;
+}
+
+void handleRoot() {
+  String s = String(
+      "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+      "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+      "<title>AALE Plug</title><style>"
+      "body{font-family:sans-serif;max-width:420px;margin:auto;padding:20px;"
+      "background:#0f1115;color:#eee;text-align:center}"
+      "input,button{font-size:18px;padding:12px;margin:6px 0;width:100%;"
+      "box-sizing:border-box;border-radius:10px;border:0}"
+      "button{background:#22a06b;color:#fff;font-weight:700}"
+      ".off{background:#444}.row{display:flex;gap:10px}"
+      ".hint{color:#aaa;font-size:14px}</style></head><body>"
+      "<h2>AALE Plug</h2><p class='hint'>") +
+      serialNo + " &middot; " + stateName() + "</p><h1>" + (powerOn ? "ON" : "OFF") +
+      "</h1><div class='row'><form method='POST' action='/v1/power' style='flex:1'>"
+      "<input type='hidden' name='power' value='on'><button>ON</button></form>"
+      "<form method='POST' action='/v1/power' style='flex:1'>"
+      "<input type='hidden' name='power' value='off'><button class='off'>OFF"
+      "</button></form></div><hr style='border-color:#333;margin:24px 0'>"
+      "<h3>Connect to home Wi-Fi</h3><p class='hint'>2.4 GHz network only.</p>"
+      "<form method='POST' action='/v1/setup'>"
+      "<input name='ssid' placeholder='Wi-Fi name' required value='" +
+      String(cfg.ssid) +
+      "'><input name='password' type='password' placeholder='Wi-Fi password'>"
+      "<button>Save &amp; connect</button></form>";
+  if (lastError.length())
+    s += "<p style='color:#f66'>Last attempt failed: " + lastError + "</p>";
+  s += "</body></html>";
+  server.send(200, "text/html", s);
+}
+
+void handleNotFound() {
+  if (state == ST_SETUP || state == ST_AP_FALLBACK) {  // captive portal
+    server.sendHeader("Location", "http://192.168.4.1/", true);
+    server.send(302, "text/plain", "");
+  } else {
+    sendJson(404, "{\"ok\":false}");
   }
 }
 
+void startHttp() {
+  const char *hdrs[] = {"X-Device-Token"};
+  server.collectHeaders(hdrs, (size_t)1);
+  server.on("/", HTTP_GET, handleRoot);
+  server.on("/v1/info", HTTP_GET, handleInfo);
+  server.on("/v1/state", HTTP_GET, handleState);
+  server.on("/v1/power", HTTP_POST, [] {
+    bool form = server.hasArg("power") && !server.arg("plain").startsWith("{");
+    if (form && authorized()) {
+      String p = server.arg("power");
+      setPower(p == "on", state == ST_ONLINE ? "http_lan" : "http_ap");
+      server.sendHeader("Location", "/", true);
+      server.send(303, "text/plain", "");
+      return;
+    }
+    handlePower();
+  });
+  server.on("/v1/setup", HTTP_POST, handleSetup);
+  server.on("/configure", HTTP_POST, handleSetup);  // legacy path
+  server.on("/v1/reset", HTTP_POST, handleReset);
+  server.onNotFound(handleNotFound);
+  server.begin();
+}
+
+// ---------------------------------------------------------------- LED / button
+void ledTick() {
+  unsigned long t = millis();
+  bool lit;
+  switch (state) {
+    case ST_SETUP:
+    case ST_AP_FALLBACK: lit = (t / 100) % 2 == 0; break;            // fast
+    case ST_CONNECTING: lit = (t / 500) % 2 == 0; break;             // medium
+    default:
+      if (faultActive) { unsigned long m = t % 1500; lit = m < 600; break; }  // fault
+#ifdef LED_SHOWS_POWER
+      if (mqtt.connected()) lit = powerOn;           // test build: LED = relay state
+#else
+      if (mqtt.connected()) lit = (t % 5000) < 120;                  // slow
+#endif
+      else { unsigned long m = t % 2000; lit = m < 120 || (m > 300 && m < 420); }
+  }
+  ledSet(lit);
+}
+
+unsigned long btnDownAt = 0;
+bool btnLongDone = false;
+
+void buttonTick() {
+  if (BUTTON_PIN < 0) return;
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  unsigned long now = millis();
+  if (down) {
+    if (!btnDownAt) { btnDownAt = now; btnLongDone = false; }
+    if (!btnLongDone && now - btnDownAt >= LONG_PRESS_MS) {
+      btnLongDone = true;
+      for (int i = 0; i < 6; i++) { ledSet(i % 2 == 0); delay(80); }
+      forgetWifi();
+    }
+  } else if (btnDownAt) {
+    unsigned long held = now - btnDownAt;
+    btnDownAt = 0;
+    if (!btnLongDone && held > 40 && held < 1500) setPower(!powerOn, "button");
+  }
+}
+
+// ---------------------------------------------------------------- state machine
+void stateTick() {
+  unsigned long in = millis() - stateSince;
+  wl_status_t ws = WiFi.status();
+
+  switch (state) {
+    case ST_SETUP:
+      dns.processNextRequest();
+      // A first join failed (router briefly off?): retry quietly later.
+      if (WiFi.softAPgetStationNum() > 0) stateSince = millis();  // user is here
+      if (hasWifi() && in > SETUP_RETRY_TIME) beginJoin(false);
+      break;
+
+    case ST_CONNECTING:
+      if (ws == WL_CONNECTED) { enter(ST_ONLINE); break; }
+      if (ws == WL_WRONG_PASSWORD) lastError = "wrong_password";
+      else if (ws == WL_NO_SSID_AVAIL) lastError = "no_ssid";
+      if (in > joinTimeout) {
+        if (!lastError.length()) lastError = "timeout";
+        // Fresh credentials that do not work: back to SETUP so the app can
+        // read last_error and the user can retry. Saved ones: fallback AP.
+        if (joinIsFirst) enter(ST_SETUP);
+        else enter(ST_AP_FALLBACK);
+      }
+      break;
+
+    case ST_ONLINE:
+      if (ws != WL_CONNECTED) {
+        mqtt.disconnect();
+        joinIsFirst = false;
+        joinTimeout = JOIN_TIMEOUT_BOOT;
+        state = ST_CONNECTING;          // auto-reconnect is already running
+        stateSince = millis();
+        break;
+      }
+      mqttTick();
+      ArduinoOTA.handle();
+      break;
+
+    case ST_AP_FALLBACK:
+      dns.processNextRequest();
+      // Retry the router when nobody is using the SoftAP.
+      if (WiFi.softAPgetStationNum() > 0) stateSince = millis();
+      if (in > FALLBACK_AP_TIME && hasWifi()) beginJoin(false);
+      break;
+  }
+}
+
+// Unplug/replug QUICK_BOOTS times, each within QUICK_BOOT_MS, to forget
+// Wi-Fi. Works on every board; the only reset on boards without a button.
+const int QB_ADDR = sizeof(Persist) + 8;
+bool quickBootArmed = false;
+
+void quickBootCheck() {
+  uint8_t magic = EEPROM.read(QB_ADDR), n = EEPROM.read(QB_ADDR + 1);
+  if (magic != 0xB7) n = 0;
+  n++;
+  if (n >= QUICK_BOOTS) {
+    EEPROM.write(QB_ADDR, 0xB7); EEPROM.write(QB_ADDR + 1, 0); EEPROM.commit();
+    LOGLN("quick power-cycles: forgetting Wi-Fi");
+    cfg.ssid[0] = 0; cfg.pass[0] = 0;
+    saveCfg();
+    return;
+  }
+  EEPROM.write(QB_ADDR, 0xB7); EEPROM.write(QB_ADDR + 1, n); EEPROM.commit();
+  quickBootArmed = true;
+}
+
+void quickBootTick() {
+  if (quickBootArmed && millis() > QUICK_BOOT_MS) {
+    quickBootArmed = false;
+    EEPROM.write(QB_ADDR + 1, 0); EEPROM.commit();
+  }
+}
+
+// ---------------------------------------------------------------- setup/loop
 void setup() {
+#ifndef NO_SERIAL
   Serial.begin(115200);
-  delay(200);
-  Serial.println();
-  Serial.println("SmartPlug boot");
-
+#endif
   pinMode(RELAY_PIN, OUTPUT);
-#if MIRROR_LED
-  pinMode(LED_BUILTIN, OUTPUT);
-  digitalWrite(LED_BUILTIN, HIGH);
-#endif
+  if (FAULT_PIN >= 0) pinMode(FAULT_PIN, INPUT_PULLUP);
+  pinMode(LED_PIN, OUTPUT);
+  if (BUTTON_PIN >= 0) pinMode(BUTTON_PIN, INPUT_PULLUP);
+  ledSet(false);
 
-  EEPROM.begin(512);
-  Serial.printf("Persist sizeof=%u\n", (unsigned)sizeof(Persist));
-  loadAll();
+  char buf[24];
+  snprintf(buf, sizeof(buf), "SP%08X", ESP.getChipId());
+  serialNo = buf;
+  snprintf(buf, sizeof(buf), "SmartPlug-%04X", ESP.getChipId() & 0xFFFF);
+  apName = buf;
 
-#if FACTORY_CLEAR_WIFI
-  // One-shot factory wipe of stored STA creds (reflash with 0 after SoftAP appears).
-  gSsid = "";
-  gPass = "";
-  gLocalToken = "";
-  gMqttHost = "";
-  gMqttUser = "";
-  gMqttPass = "";
-  gMqttPort = 1883;
-  saveAll();
-  Serial.println("FACTORY_CLEAR_WIFI: STA wiped");
-#endif
+  EEPROM.begin(sizeof(Persist) + 16);
+  loadCfg();
+  quickBootCheck();
+  powerOn = cfg.power == 1;
+  relayWrite(powerOn);
 
-  if (gSerial == "SP00000000") {
-    char buf[17];
-    snprintf(buf, sizeof(buf), "SP%08X", ESP.getChipId());
-    gSerial = String(buf);
-  }
-  applySellerMqttDefaults();
+  WiFi.persistent(false);       // our EEPROM is the only source of truth
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.hostname(apName);
 
-  if (gSsid.length() > 0) {
-    WiFi.mode(WIFI_STA);
-    joinHomeWifi(20000);
-  }
-  startSoftAP();
-  if (gSsid.length() > 0 && WiFi.status() != WL_CONNECTED) {
-    WiFi.begin(gSsid.c_str(), gPass.c_str());
-    Serial.printf("STA retry -> %s\n", gSsid.c_str());
-  }
+  String host = apName;
+  host.toLowerCase();
+  ArduinoOTA.setHostname(host.c_str());
+  ArduinoOTA.setPassword(OTA_PASS);
+  ArduinoOTA.begin(false);
+
+  watchDisconnects();
   startHttp();
-  Serial.printf("HTTP ready serial=%s mqtt=%s\n", gSerial.c_str(),
-                gMqttHost.c_str());
+  if (hasWifi()) beginJoin(false);
+  else enter(ST_SETUP);
+  LOGF("\nAALE plug %s fw %s state %s\n", serialNo.c_str(), FW_VERSION,
+       stateName());
 }
-
-unsigned long lastMqttAttempt = 0;
 
 void loop() {
   server.handleClient();
-  if (WiFi.status() == WL_CONNECTED) {
-    if (!mqtt.connected() && millis() - lastMqttAttempt > 5000) {
-      lastMqttAttempt = millis();
-      ensureMqtt();
-    }
-    if (mqtt.connected()) mqtt.loop();
-  } else {
-    gMqttConnected = false;
+  stateTick();
+  buttonTick();
+  faultTick();
+  quickBootTick();
+  ledTick();
+
+  if (joinPending && (long)(millis() - joinAt) >= 0) {
+    joinPending = false;
+    beginJoin(true);
   }
+  if (restartPending && (long)(millis() - restartAt) >= 0) {
+    restartPending = false;
+    forgetWifi();
+  }
+  delay(2);
 }

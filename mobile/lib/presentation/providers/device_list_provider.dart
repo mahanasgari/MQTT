@@ -199,6 +199,8 @@ class DeviceListNotifier extends AsyncNotifier<List<Device>> {
                       incoming.isBefore(existing)) {
                     return current.copyWith(
                       connectivity: data['connectivity'] as String?,
+                      fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
                     );
                   }
                 }
@@ -207,6 +209,8 @@ class DeviceListNotifier extends AsyncNotifier<List<Device>> {
                     power: powerUpdate,
                     connectivity: data['connectivity'] as String?,
                     lastChangedAt: incomingTs,
+                    fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
                   );
                 }
                 return DeviceState(
@@ -214,6 +218,8 @@ class DeviceListNotifier extends AsyncNotifier<List<Device>> {
                   connectivity: data['connectivity'] as String? ?? 'offline',
                   lastChangedAt: incomingTs ?? '',
                   lastSeenAt: '',
+                  fault: _faultFrom(data),
+                offlineReason: data['offline_reason'] as String?,
                 );
               }(),
             )
@@ -237,3 +243,11 @@ final deviceListProvider =
     AsyncNotifierProvider<DeviceListNotifier, List<Device>>(
   DeviceListNotifier.new,
 );
+
+String? _faultFrom(Map<String, dynamic> data) {
+  final f = data['fault'];
+  if (f == 'ok' || f == 'error') return f as String;
+  if (data['type'] == 'fault') return 'error';
+  if (data['type'] == 'fault_cleared') return 'ok';
+  return null;
+}

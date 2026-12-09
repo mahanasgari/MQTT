@@ -114,10 +114,17 @@ class HouseholdsScreen extends ConsumerWidget {
           onSubmitted: (_) async {
             final name = controller.text.trim();
             if (name.isNotEmpty) {
-              await ref
+              final err = await ref
                   .read(householdListProvider.notifier)
                   .create(name);
-              if (ctx.mounted) Navigator.pop(ctx);
+              if (ctx.mounted) {
+                Navigator.pop(ctx);
+                if (err != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(err)),
+                  );
+                }
+              }
             }
           },
         ),
@@ -130,10 +137,17 @@ class HouseholdsScreen extends ConsumerWidget {
             onPressed: () async {
               final name = controller.text.trim();
               if (name.isNotEmpty) {
-                await ref
+                final err = await ref
                     .read(householdListProvider.notifier)
                     .create(name);
-                if (ctx.mounted) Navigator.pop(ctx);
+                if (ctx.mounted) {
+                  Navigator.pop(ctx);
+                  if (err != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(err)),
+                    );
+                  }
+                }
               }
             },
             child: Text(l10n.createHousehold),
@@ -239,15 +253,15 @@ class _HouseholdTile extends ConsumerWidget {
             onPressed: () async {
               final name = controller.text.trim();
               if (name.isNotEmpty && name != household.name) {
-                final ok = await ref
+                final err = await ref
                     .read(householdListProvider.notifier)
                     .rename(household.id, name);
                 if (ctx.mounted) {
                   Navigator.pop(ctx);
-                  if (!ok) {
+                  if (err != null) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
                       SnackBar(
-                        content: Text(l10n.renameFailed),
+                        content: Text(err.isNotEmpty ? err : l10n.renameFailed),
                         backgroundColor: AppTheme.error,
                       ),
                     );
@@ -289,15 +303,17 @@ class _HouseholdTile extends ConsumerWidget {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
             onPressed: () async {
-              final ok = await ref
+              final err = await ref
                   .read(householdListProvider.notifier)
                   .delete(household.id);
               if (ctx.mounted) {
                 Navigator.pop(ctx);
-                if (!ok) {
+                if (err != null) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
                     SnackBar(
-                      content: Text(l10n.deleteHouseholdFailed),
+                      content: Text(
+                        err.isNotEmpty ? err : l10n.deleteHouseholdFailed,
+                      ),
                       backgroundColor: AppTheme.error,
                     ),
                   );

@@ -12,6 +12,9 @@ class ApiClient {
   final _client = http.Client();
   Future<bool>? _refreshInFlight;
 
+  /// Invoked after refresh fails and storage is cleared (P1-01).
+  void Function()? onSessionExpired;
+
   Future<Map<String, String>> _headers({bool skipAuth = false}) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
@@ -60,6 +63,7 @@ class ApiClient {
         res = await http.Response.fromStream(streamed).timeout(AppConstants.httpTimeout);
       } else {
         await SecureStorage.clear();
+        onSessionExpired?.call();
         throw ApiError(401, 'Session expired');
       }
     }

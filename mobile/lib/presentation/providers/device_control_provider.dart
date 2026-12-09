@@ -61,7 +61,11 @@ class DeviceControlNotifier extends Notifier<DeviceControlState> {
         lanIp: lanIp,
       );
 
-      _applyConfirmedUpdate(deviceId, result.power);
+      _applyConfirmedUpdate(
+        deviceId,
+        result.power,
+        markOnline: result.path != ControlPath.cloud,
+      );
       state = DeviceControlState(lastPath: result.path);
       return result;
     } catch (e) {
@@ -96,9 +100,15 @@ class DeviceControlNotifier extends Notifier<DeviceControlState> {
     return result != null;
   }
 
-  void _applyConfirmedUpdate(String deviceId, String newPower) {
+  void _applyConfirmedUpdate(
+    String deviceId,
+    String newPower, {
+    bool markOnline = false,
+  }) {
     final update = <String, dynamic>{
       'power': newPower,
+      'last_changed_at': DateTime.now().toUtc().toIso8601String(),
+      if (markOnline) 'connectivity': 'online',
     };
     ref.read(deviceListProvider.notifier).applyLiveUpdate(deviceId, update);
     ref.read(deviceDetailProvider.notifier).applyLiveUpdate(deviceId, update);

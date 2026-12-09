@@ -17,6 +17,11 @@ class DeviceInfo {
   final String power;
   final bool mqtt;
   final String? ip;
+  /// Firmware 2.x: setup | connecting | online | ap_fallback
+  final String? state;
+  /// Firmware 2.x: wrong_password | no_ssid | timeout | ''
+  final String lastError;
+  final bool hasWifi;
 
   const DeviceInfo({
     required this.serial,
@@ -25,6 +30,9 @@ class DeviceInfo {
     this.fw,
     this.mqtt = false,
     this.ip,
+    this.state,
+    this.lastError = '',
+    this.hasWifi = false,
   });
 
   factory DeviceInfo.fromJson(Map<String, dynamic> json) => DeviceInfo(
@@ -34,6 +42,9 @@ class DeviceInfo {
         power: json['power'] as String? ?? 'off',
         mqtt: json['mqtt'] == true,
         ip: json['ip'] as String?,
+        state: json['state'] as String?,
+        lastError: json['last_error'] as String? ?? '',
+        hasWifi: json['has_wifi'] == true,
       );
 }
 
@@ -151,6 +162,40 @@ class DeviceHttpClient {
         'Could not reach device at $root. '
         'Connect your phone to the SmartPlug Wi‑Fi first.',
       );
+    }
+  }
+
+  /// Firmware 2.x setup: Wi‑Fi + local LAN key only. Broker login lives in
+  /// the firmware, so the app never ships broker secrets.
+  Future<void> sendWifi({
+    required String ssid,
+    required String password,
+    required String localToken,
+    String? baseUrl,
+  }) async {
+    final root = baseUrl ?? softApBaseUrl;
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            _uri(root, DeviceHttpPaths.setup),
+            headers: _headers(),
+            body: jsonEncode({
+              'ssid': ssid,
+              'password': password,
+              'local_token': localToken,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      throw DeviceHttpException('unreachable');
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    try {
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      throw DeviceHttpException(body['error'] as String? ?? 'http_${response.statusCode}');
+    } on FormatException {
+      throw DeviceHttpException('http_${response.statusCode}');
     }
   }
 }

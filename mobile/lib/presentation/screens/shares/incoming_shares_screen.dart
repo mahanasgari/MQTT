@@ -114,9 +114,15 @@ class IncomingSharesScreen extends ConsumerWidget {
                       OutlinedButton(
                         onPressed: () async {
                           setLocalState(() {});
-                          await ref
+                          final err = await ref
                               .read(incomingShareListProvider.notifier)
                               .decline(share.id);
+                          if (!context.mounted) return;
+                          if (err != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err)),
+                            );
+                          }
                         },
                         child: Text(l10n.decline),
                       ),
@@ -124,9 +130,15 @@ class IncomingSharesScreen extends ConsumerWidget {
                       FilledButton(
                         onPressed: () async {
                           setLocalState(() {});
-                          await ref
+                          final err = await ref
                               .read(incomingShareListProvider.notifier)
                               .accept(share.id);
+                          if (!context.mounted) return;
+                          if (err != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err)),
+                            );
+                          }
                         },
                         child: Text(l10n.accept),
                       ),

@@ -69,6 +69,8 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
   bool _openNetwork = false;
   String? _passwordSsid;
   SoftApWifiErrorCode? _scanIssue;
+  bool _showManualSerial = false;
+  bool _serialFromPlug = false;
 
   @override
   void initState() {
@@ -209,6 +211,7 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
     switch (_step) {
       case ApSetupStep.instructions:
         setState(() => _step = ApSetupStep.enterSerialOnline);
+        _scanPlugHotspots();
       case ApSetupStep.enterSerialOnline:
         _prepareOnline();
       case ApSetupStep.pickWifi:
@@ -609,6 +612,8 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
           _selectedSoftApSsid ??= SoftApWifi.ssidFromSerial(serial);
           _expectedSoftApTail ??= softApTailFromSsid(_selectedSoftApSsid!);
           _manualJoin = false;
+          _serialFromPlug = true;
+          _showManualSerial = false;
         });
       }
     } catch (error) {
@@ -620,14 +625,16 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
   }
 
   Future<String?> _pollPlugSerial() async {
-    for (var attempt = 0; attempt < 7; attempt++) {
+    // ~24s covers firmware SoftAP/HTTP ready even if STA is still associating.
+    const attempts = 20;
+    for (var attempt = 0; attempt < attempts; attempt++) {
       if (!mounted || _leaving) return null;
       final info = await SoftApWifi.tryGetInfo(
         timeout: const Duration(milliseconds: 800),
       );
       final serial = info?.serial.trim().toUpperCase();
       if (serial != null && serial.isNotEmpty) return serial;
-      if (attempt < 6) {
+      if (attempt < attempts - 1) {
         await Future<void>.delayed(const Duration(milliseconds: 400));
       }
     }
@@ -954,11 +961,13 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
       );
 
   Widget _buildSerialOnline(AppLocalizations l10n) {
+    final discoveredSerial = _serialController.text.trim().toUpperCase();
+    // SoftAP path: serial is discovered from the plug. Manual entry is advanced-only.
+    final showSerialField = widget.wifiOnly || _showManualSerial;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.cloud_done_outlined,
-            size: 40, color: AppTheme.primary),
+        const Icon(Icons.wifi_tethering, size: 40, color: AppTheme.primary),
         const SizedBox(height: 16),
         Text(
           widget.wifiOnly ? l10n.changeWifi : l10n.apSerialOnlineTitle,
@@ -973,104 +982,131 @@ class _ApSetupScreenState extends ConsumerState<ApSetupScreen>
           style: TextStyle(fontSize: 15, color: Colors.grey[700], height: 1.6),
         ),
         const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed:
-              _scanningPlugs || _readingPlugSerial ? null : _scanPlugHotspots,
-          icon: const Icon(Icons.wifi_tethering, size: 18),
-          label: Text(l10n.findPlugHotspot),
-        ),
-        if (_scanningPlugs || _readingPlugSerial) ...[
-          const SizedBox(height: 8),
-          const LinearProgressIndicator(),
-          const SizedBox(height: 6),
-          Text(
-            _readingPlugSerial
-                ? l10n.readingPlugSerial
-                : l10n.scanningPlugHotspots,
-            style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+        if (!widget.wifiOnly) ...[
+          OutlinedButton.icon(
+            onPressed:
+                _scanningPlugs || _readingPlugSerial ? null : _scanPlugHotspots,
+            icon: const Icon(Icons.wifi_tethering, size: 18),
+            label: Text(l10n.findPlugHotspot),
           ),
-        ],
-        if (_selectedSoftApSsid != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            l10n.plugHotspotSelected(_selectedSoftApSsid!),
-            style: TextStyle(fontSize: 13, color: Colors.blue[800]),
-          ),
-        ],
-        if (_expectedSoftApTail != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            l10n.serialMustEndWith(_expectedSoftApTail!),
-            style: TextStyle(fontSize: 13, color: Colors.grey[700]),
-          ),
-        ],
-        if (_scanError != null && _step == ApSetupStep.enterSerialOnline) ...[
-          const SizedBox(height: 8),
-          Text(
-            _scanError!,
-            style: const TextStyle(fontSize: 13, color: AppTheme.error),
-          ),
-          _scanRecovery(l10n),
-        ],
-        if (_scanIssue == SoftApWifiErrorCode.empty ||
-            _scanIssue == SoftApWifiErrorCode.noPlug)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(l10n.apPlugChecklist),
-            ),
-          ),
-        if (!_readingPlugSerial) ...[
-          if (_manualJoin)
+          if (_scanningPlugs || _readingPlugSerial) ...[
+            const SizedBox(height: 8),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 6),
             Text(
-                l10n.apManualJoinHelp(_selectedSoftApSsid ?? 'SmartPlug-XXXX')),
-          if (_connectError != null) Text(_connectError!),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: _openJoinSettings,
-                child: Text(l10n.openWifiSettings),
-              ),
-              if (_manualJoin)
-                FilledButton(
-                  onPressed: _readPlugSerial,
-                  child: Text(l10n.apCheckConnection),
-                ),
-            ],
-          ),
-        ],
-        if (_plugHotspots.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          for (final network in _plugHotspots)
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.wifi_tethering),
-              title: Text(network.ssid),
-              selected: network.ssid == _selectedSoftApSsid,
-              onTap:
-                  _readingPlugSerial ? null : () => _selectPlugHotspot(network),
+              _readingPlugSerial
+                  ? l10n.readingPlugSerial
+                  : l10n.scanningPlugHotspots,
+              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
             ),
+          ],
+          if (_selectedSoftApSsid != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.plugHotspotSelected(_selectedSoftApSsid!),
+              style: TextStyle(fontSize: 13, color: Colors.blue[800]),
+            ),
+          ],
+          if (_scanError != null && _step == ApSetupStep.enterSerialOnline) ...[
+            const SizedBox(height: 8),
+            Text(
+              _scanError!,
+              style: const TextStyle(fontSize: 13, color: AppTheme.error),
+            ),
+            _scanRecovery(l10n),
+          ],
+          if (_scanIssue == SoftApWifiErrorCode.empty ||
+              _scanIssue == SoftApWifiErrorCode.noPlug)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(l10n.apPlugChecklist),
+              ),
+            ),
+          if (!_readingPlugSerial) ...[
+            if (_manualJoin)
+              Text(l10n
+                  .apManualJoinHelp(_selectedSoftApSsid ?? 'SmartPlug-XXXX')),
+            if (_connectError != null) Text(_connectError!),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: _openJoinSettings,
+                  child: Text(l10n.openWifiSettings),
+                ),
+                if (_manualJoin)
+                  FilledButton(
+                    onPressed: _readPlugSerial,
+                    child: Text(l10n.apCheckConnection),
+                  ),
+              ],
+            ),
+          ],
+          if (_plugHotspots.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final network in _plugHotspots)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.wifi_tethering),
+                title: Text(network.ssid),
+                selected: network.ssid == _selectedSoftApSsid,
+                onTap: _readingPlugSerial
+                    ? null
+                    : () => _selectPlugHotspot(network),
+              ),
+          ],
+          if (_serialFromPlug && discoveredSerial.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.green[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.green[200]!),
+              ),
+              child: Text(
+                l10n.plugSerialFound(discoveredSerial),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.green[900],
+                ),
+              ),
+            ),
+          ],
+          if (!_showManualSerial) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => setState(() => _showManualSerial = true),
+              child: Text(l10n.enterSerialManually),
+            ),
+          ],
         ],
-        const SizedBox(height: 16),
-        TextField(
-          controller: _serialController,
-          decoration: InputDecoration(
-            labelText: l10n.deviceSerial,
-            hintText: _expectedSoftApTail != null
-                ? 'SP????${_expectedSoftApTail!}'
-                : 'SP12345678',
-            prefixIcon: const Icon(Icons.memory),
-            errorText: _serialController.text.trim().isNotEmpty &&
-                    !_serialValid &&
-                    _expectedSoftApTail != null
-                ? l10n.serialMustEndWith(_expectedSoftApTail!)
-                : null,
+        if (showSerialField) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _serialController,
+            decoration: InputDecoration(
+              labelText: l10n.deviceSerial,
+              hintText: _expectedSoftApTail != null
+                  ? 'SP????${_expectedSoftApTail!}'
+                  : 'SP12345678',
+              prefixIcon: const Icon(Icons.memory),
+              errorText: _serialController.text.trim().isNotEmpty &&
+                      !_serialValid &&
+                      _expectedSoftApTail != null
+                  ? l10n.serialMustEndWith(_expectedSoftApTail!)
+                  : null,
+            ),
+            textCapitalization: TextCapitalization.characters,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => setState(() {
+              _serialFromPlug = false;
+            }),
           ),
-          textCapitalization: TextCapitalization.characters,
-          textInputAction: TextInputAction.next,
-          onChanged: (_) => setState(() {}),
-        ),
+        ],
         const SizedBox(height: 16),
         TextField(
           controller: _nameController,
