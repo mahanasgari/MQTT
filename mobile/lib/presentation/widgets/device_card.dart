@@ -121,7 +121,7 @@ class DeviceCard extends ConsumerWidget {
                         style: TextStyle(fontSize: 12, color: Colors.orange[800]),
                       ),
                     ],
-                    if (device.state?.hasFault == true) ...[
+                    if (device.state?.isFaultLocked == true) ...[
                       const SizedBox(height: 6),
                       Row(children: [
                         const Icon(Icons.warning_amber_rounded,
@@ -129,7 +129,9 @@ class DeviceCard extends ConsumerWidget {
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
-                            DeviceStrings.of(context).faultTitle,
+                            device.state!.isRecovering
+                                ? DeviceStrings.of(context).recoveringTitle
+                                : DeviceStrings.of(context).faultTitle,
                             style: const TextStyle(
                                 fontSize: 12,
                                 color: AppTheme.error,
@@ -161,7 +163,9 @@ class DeviceCard extends ConsumerWidget {
                   behavior: HitTestBehavior.opaque,
                   child: Switch.adaptive(
                     value: isOn,
-                    onChanged: (isThisDevicePending || anyTogglePending)
+                    onChanged: (isThisDevicePending ||
+                            anyTogglePending ||
+                            device.state?.isFaultLocked == true)
                         ? null
                         : (_) => onToggle?.call(),
                   ),

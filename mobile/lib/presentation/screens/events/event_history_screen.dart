@@ -4,6 +4,7 @@ import 'package:smartplug/l10n/app_localizations.dart';
 import '../../providers/event_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../device_detail/device_detail_strings.dart';
 
 class EventHistoryScreen extends ConsumerStatefulWidget {
   final String deviceId;
@@ -105,7 +106,7 @@ class _EventHistoryScreenState extends ConsumerState<EventHistoryScreen> {
                                           CircularProgressIndicator()),
                                 );
                               }
-                              return _eventTile(state.events[i], l10n);
+                              return _eventTile(context, state.events[i], l10n);
                             },
                           ),
                         ),
@@ -114,17 +115,38 @@ class _EventHistoryScreenState extends ConsumerState<EventHistoryScreen> {
     );
   }
 
-  Widget _eventTile(dynamic event, AppLocalizations l10n) {
+  Widget _eventTile(BuildContext context, dynamic event, AppLocalizations l10n) {
+    final s = DeviceStrings.of(context);
+    final meta = (event.metadata as Map<String, dynamic>?) ?? const {};
     IconData icon;
     Color color;
+    String? title;
+    String? why;
     switch (event.type) {
+      case 'fault':
+        icon = Icons.warning_amber_rounded;
+        color = Colors.red;
+        title = s.faultEv;
+        break;
+      case 'fault_recovering':
+        icon = Icons.hourglass_top_rounded;
+        color = Colors.orange;
+        title = s.faultRecoveringEv;
+        break;
+      case 'fault_cleared':
+        icon = Icons.check_circle_outline;
+        color = AppTheme.online;
+        title = s.faultClearedEv;
+        break;
       case 'power_on':
         icon = Icons.power_settings_new;
         color = AppTheme.on;
+        if (meta['src'] == 'fault_recovered') why = s.onAfterFault;
         break;
       case 'power_off':
         icon = Icons.power_settings_new;
         color = AppTheme.off;
+        if (meta['src'] == 'fault') why = s.offByFault;
         break;
       case 'device_online':
         icon = Icons.wifi;
@@ -153,9 +175,9 @@ class _EventHistoryScreenState extends ConsumerState<EventHistoryScreen> {
           backgroundColor: color.withValues(alpha: 0.1),
           child: Icon(icon, color: color, size: 20),
         ),
-        title: Text(event.displayType),
+        title: Text(title ?? event.displayType),
         subtitle: Text(
-          event.initiator == 'device' ? l10n.byDevice : l10n.byUser,
+          why ?? (event.initiator == 'device' ? l10n.byDevice : l10n.byUser),
           style: TextStyle(fontSize: 12, color: Colors.grey[500]),
         ),
         trailing: Text(

@@ -90,8 +90,9 @@ class DeviceDetailNotifier extends AsyncNotifier<Device> {
 /// Fault from a live message: state carries "fault", events say fault/fault_cleared.
 String? _faultFrom(Map<String, dynamic> data) {
   final f = data['fault'];
-  if (f == 'ok' || f == 'error') return f as String;
+  if (f == 'ok' || f == 'error' || f == 'recovering') return f as String;
   if (data['type'] == 'fault') return 'error';
+  if (data['type'] == 'fault_recovering') return 'recovering';
   if (data['type'] == 'fault_cleared') return 'ok';
   return null;
 }

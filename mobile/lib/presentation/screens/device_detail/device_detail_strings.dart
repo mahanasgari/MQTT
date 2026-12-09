@@ -43,10 +43,19 @@ class DeviceStrings {
   String get turnedOffEv => _t('Turned off', 'خاموش شد');
   String get cameOnline => _t('Came online', 'آنلاین شد');
   String get wentOffline => _t('Went offline', 'آفلاین شد');
-  String get faultTitle => _t('The plug reports a problem', 'سوکت خطا گزارش می‌دهد');
+  String get faultTitle => _t('Problem found – plug turned off', 'خطا – سوکت خاموش شد');
   String get faultBody => _t(
-      'The plug\'s safety check says something is wrong. Unplug it, check the device connected to it, then plug it in again. If this stays, contact support.',
-      'بررسی ایمنی سوکت مشکلی را نشان می‌دهد. سوکت را از برق بکشید، وسیله وصل‌شده به آن را بررسی کنید و دوباره وصل کنید. اگر برطرف نشد با پشتیبانی تماس بگیرید.');
+      'The plug\'s safety check found a problem, so it turned itself off. It cannot be turned on from the app or its button until the problem is gone. Check the device connected to it. If this stays, contact support.',
+      'بررسی ایمنی سوکت مشکلی پیدا کرد و سوکت خودش را خاموش کرد. تا وقتی مشکل برطرف نشود، نه از برنامه و نه با دکمه روشن نمی‌شود. وسیله وصل‌شده به آن را بررسی کنید. اگر برطرف نشد با پشتیبانی تماس بگیرید.');
+  String get recoveringTitle => _t('Problem gone – checking for 20 seconds', 'خطا برطرف شد – ۲۰ ثانیه بررسی');
+  String get recoveringBody => _t(
+      'The plug waits 20 seconds to make sure it is safe. Then it goes back to how it was before the problem.',
+      'سوکت ۲۰ ثانیه صبر می‌کند تا مطمئن شود ایمن است. بعد به حالت قبل از خطا برمی‌گردد.');
+  String get lockedHint => _t('Locked off because of a problem', 'به خاطر خطا قفل و خاموش است');
+  String get healthRecovering => _t('Checking…', 'در حال بررسی…');
+  String get faultRecoveringEv => _t('Problem gone, checking', 'خطا برطرف شد، در حال بررسی');
+  String get offByFault => _t('Because of a problem', 'به خاطر خطا');
+  String get onAfterFault => _t('Back on after the problem cleared', 'پس از رفع خطا دوباره روشن شد');
   String get health => _t('Health', 'سلامت دستگاه');
   String get healthOk => _t('OK', 'سالم');
   String get healthError => _t('Problem', 'خطا');

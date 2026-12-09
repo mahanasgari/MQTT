@@ -23,16 +23,30 @@ Pick the board with a build flag (`compiler.cpp.extra_flags`):
 
 | Flag | Relay | Key | LED | Fault input |
 |------|-------|-----|-----|-------------|
-| `-DBOARD_AALE` (production plug, 1 MB) | GPIO3 (RX), active-high | GPIO0: tap = on/off, hold 5 s = reset Wi‑Fi | GPIO1 (TX), active-low (`-DLED_ACTIVE_LOW=0` to flip) | GPIO2: 1 = OK, 0 = fault. Must be 1 at power-up or the chip will not boot |
+| `-DBOARD_AALE` (production plug, 1 MB) | GPIO3 (RX), active-high | GPIO0: tap = on/off, hold 5 s = reset Wi‑Fi | GPIO1 (TX), active-high (`-DLED_ACTIVE_LOW=1` to flip) | GPIO2: 1 = OK, 0 = fault. Must be 1 at power-up or the chip will not boot |
 | `-DBOARD_ESP01S` | GPIO0, active-low | none (power-cycle 3× to reset) | GPIO2 | none |
 | none (NodeMCU/Wemos) | GPIO5 | GPIO0 (FLASH) | GPIO2 | none |
 
 `-DBOARD_AALE` uses the serial pins as I/O, so it prints no serial log.
 Override the relay polarity with `-DRELAY_ACTIVE_HIGH=0` if it switches inverted.
 
-The fault input is sent in every `tele/{serial}/state` as `"fault":"ok"|"error"`,
-and each change publishes a `tele/{serial}/event` of type `fault` or
-`fault_cleared`. While a fault is active the LED blinks slowly (0.6 s on / 0.9 s off).
+### Fault lock (firmware 2.2.0)
+
+| Phase | `"fault"` in state | Relay | Key / app / hotspot page | LED |
+|---|---|---|---|---|
+| Normal | `ok` | as the user set it | work | off, one short blink every 5 s |
+| Fault (GPIO2 = 0 for 0.3 s) | `error` | forced **off** | ignored (tap and 5 s hold) | 3 blinks every 5 s |
+| Recovering (GPIO2 back to 1) | `recovering` | still off | ignored | very fast flicker |
+| After 20 s without a fault | `ok` | back to its state before the fault | work | normal |
+
+If the fault returns during the 20 s wait the plug goes straight back to the
+fault phase. Events on `tele/{serial}/event`: `fault`, `fault_recovering`,
+`fault_cleared` (each with `resume_power` and `recover_s`), plus
+`power_off` with `"src":"fault"` when the fault switched the relay off and
+`power_on` with `"src":"fault_recovered"` when it came back. While locked,
+`cmnd/{serial}/power` only answers with a state message (`"src":"fault_locked"`),
+`POST /v1/power` returns `409 {"error":"fault"}`, and the server refuses app
+commands with 409. Three quick power cycles still reset Wi‑Fi during a fault.
 
 Offline reasons (`tele/{serial}/online`, firmware 2.1.1+):
 
