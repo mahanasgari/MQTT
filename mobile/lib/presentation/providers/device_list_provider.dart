@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/notify/notify_bridge.dart';
 import '../../core/storage/offline_device_cache.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../data/models/api_error.dart';
@@ -163,6 +164,12 @@ class DeviceListNotifier extends AsyncNotifier<List<Device>> {
   Future<void> _cacheLanIps() async {
     final devices = state.valueOrNull;
     if (devices == null) return;
+    // Plugs reachable on this Wi-Fi: the phone checks them for faults itself
+    // when there is no internet.
+    await NotifyBridge.setPlugs([
+      for (final d in devices)
+        if ((d.lanIp ?? '').isNotEmpty) {'id': d.id, 'name': d.name ?? d.serial, 'ip': d.lanIp!},
+    ]);
     for (final d in devices) {
       final ip = d.lanIp;
       if (ip != null && ip.isNotEmpty) {

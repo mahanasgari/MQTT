@@ -187,7 +187,7 @@ class MQTTService:
                         expected, confirmation = pending
                         if data.get("power") == expected and not confirmation.done():
                             confirmation.set_result(None)
-                    await self._notify_state_change(device_id, suffix, data)
+                    await self._notify_state_change(device_id, suffix, data, retained)
 
                 logger.info("Processed %s from %s (%s)", suffix, serial, data.get("type", ""))
             except Exception as e:
@@ -200,11 +200,13 @@ class MQTTService:
     def _get_suffix_map(self, suffix: str):
         return suffix
 
-    async def _notify_state_change(self, device_id: uuid.UUID, suffix: str, data: dict):
+    async def _notify_state_change(
+        self, device_id: uuid.UUID, suffix: str, data: dict, retained: bool = False
+    ):
         """Invoke all registered state-change callbacks."""
         for cb in self._state_change_callbacks:
             try:
-                await cb(device_id, suffix, data)
+                await cb(device_id, suffix, data, retained)
             except Exception as e:
                 logger.error("State change callback error: %s", e)
 

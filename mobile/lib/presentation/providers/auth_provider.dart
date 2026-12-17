@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/notify/notify_bridge.dart';
 import '../../core/storage/secure_storage.dart';
 import '../../data/repositories/auth_repository.dart';
 
@@ -111,6 +112,7 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await NotifyBridge.stop(revoke: true); // no more alerts for this account here
     await SecureStorage.clear();
     state = const AuthState();
   }

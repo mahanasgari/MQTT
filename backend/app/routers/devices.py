@@ -542,6 +542,9 @@ async def control_device(
 
     if mqtt is None or not mqtt.is_connected:
         raise HTTPException(status_code=502, detail="MQTT publish failed")
+    from app.services.notification_service import note_actor
+
+    note_actor(device.id, user.id)
     try:
         await mqtt.confirm_power(device.serial, body.value)
     except PowerCommandPending:
