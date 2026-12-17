@@ -147,7 +147,7 @@ def to_item(n: Notification) -> dict:
 # ------------------------------------------------------------------ settings
 DEFAULT_PREFS = dict(
     via_app=True, via_bale=False, via_sms=True,
-    ev_fault=True, ev_recovered=True, ev_offline=True, ev_power=False,
+    ev_fault=True, ev_recovered=True, ev_offline=True, ev_power=True,
     muted_devices=[], lang="fa",
 )
 

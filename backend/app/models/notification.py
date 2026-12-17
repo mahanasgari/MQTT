@@ -30,7 +30,7 @@ class NotificationPrefs(Base):
     ev_fault: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     ev_recovered: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     ev_offline: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    ev_power: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    ev_power: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     muted_devices: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
     lang: Mapped[str] = mapped_column(String(5), default="fa", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
