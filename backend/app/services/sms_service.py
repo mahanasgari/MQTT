@@ -316,3 +316,27 @@ async def send_otp_sms(phone: str, code: str, channel: str = "sms") -> None:
             logger.warning("Dev mode: continuing after OTP failure for %s", phone)
             return
         raise
+
+
+async def send_text_sms(phone: str, text: str) -> None:
+    """Plain text SMS (alerts, not OTP) from the Melipayamak sender line.
+    Without SMS settings it only logs, like OTP in development."""
+    username = (settings.MELIPAYAMAK_USERNAME or "").strip()
+    password = (settings.MELIPAYAMAK_API_KEY or "").strip()
+    sender = (settings.MELIPAYAMAK_FROM or "").strip()
+    mobile = to_iran_mobile(phone)
+    if not (username and password and sender):
+        logger.info("Alert SMS (log only) to %s: %s", mobile, text)
+        return
+    data = {
+        "username": username,
+        "password": password,
+        "to": mobile,
+        "from": sender,
+        "text": text,
+        "isflash": "false",
+    }
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        resp = await client.post(f"{MELI_REST_BASE}/SendSMS", data=data)
+        await MeliPayamakSmsProvider(api_key=password)._raise_if_rest_failed(resp, "SendSMS")
+    logger.info("Alert SMS sent to %s", mobile)

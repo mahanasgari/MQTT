@@ -12,7 +12,8 @@ from app.services.mqtt_service import MQTTService
 from app.services.realtime_service import RealtimeService
 from app.services.bale_service import poll_updates_loop
 from app.services.presence_service import presence_loop
-from app.routers import health, auth, households, devices, shares, ws, dev, admin
+from app.routers import health, auth, households, devices, shares, ws, dev, admin, notify
+from app.services import notification_service
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ async def lifespan(app: FastAPI):
     mqtt = MQTTService()
     realtime = RealtimeService()
 
-    async def on_mqtt_state_change(device_id, suffix, data):
+    async def on_mqtt_state_change(device_id, suffix, data, retained=False):
         from app.services.device_service import (
             availability_status,
             normalize_network_telemetry,
@@ -60,7 +61,11 @@ async def lifespan(app: FastAPI):
                 payload["wifi_ssid"] = net["wifi_ssid"]
             await realtime.broadcast(device_id, "connectivity_change", payload)
 
+    async def on_mqtt_alert(device_id, suffix, data, retained=False):
+        notification_service.on_mqtt(device_id, suffix, data, retained)
+
     mqtt.on_state_change(on_mqtt_state_change)
+    mqtt.on_state_change(on_mqtt_alert)
 
     try:
         await mqtt.start()
@@ -76,12 +81,14 @@ async def lifespan(app: FastAPI):
     app.state.bale_stop = bale_stop
     app.state.bale_task = bale_task
     presence_task = asyncio.create_task(presence_loop(bale_stop, realtime))
+    cleanup_task = asyncio.create_task(notification_service.cleanup_loop(bale_stop))
 
     yield
 
     bale_stop.set()
     bale_task.cancel()
     presence_task.cancel()
+    cleanup_task.cancel()
     try:
         await bale_task
     except asyncio.CancelledError:
@@ -116,3 +123,4 @@ app.include_router(shares.router, prefix="/v1/shares", tags=["shares"])
 app.include_router(ws.router, prefix="/v1", tags=["ws"])
 app.include_router(dev.router, prefix="/v1", tags=["dev"])
 app.include_router(admin.router, prefix="/v1/admin", tags=["admin"])
+app.include_router(notify.router, prefix="/v1/notify", tags=["notify"])

@@ -9,7 +9,11 @@ import '../../providers/device_control_provider.dart';
 import '../../providers/ws_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../widgets/device_card.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/notify/notify_bridge.dart';
+import '../notifications/notify_strings.dart';
 import '../../../core/storage/secure_storage.dart';
+import '../../../core/utils/date_formatter.dart' show appLanguageCode;
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/device_models.dart';
 import '../../../routes/app_route_observer.dart';
@@ -62,7 +66,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
       ref.read(householdListProvider.notifier).refresh();
       ref.read(deviceListProvider.notifier).fetch();
       ref.read(wsProvider.notifier).connect();
+      _startAlerts();
     });
+  }
+
+  late final AppLifecycleListener _life = AppLifecycleListener(
+    onResume: () => NotifyBridge.ensure(lang: appLanguageCode),
+  );
+
+  /// Alerts: keep this phone registered, and open the plug when an alert is tapped.
+  Future<void> _startAlerts() async {
+    _life; // start listening for resume
+    NotifyBridge.onOpenDevice = (id) {
+      if (mounted) context.push('/device/$id');
+    };
+    await NotifyBridge.ensure(lang: appLanguageCode);
+    final tapped = await NotifyBridge.takeLaunchDevice();
+    if (tapped != null && mounted) context.push('/device/$tapped');
   }
 
   @override
@@ -80,6 +100,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
 
   @override
   void dispose() {
+    _life.dispose();
+    NotifyBridge.onOpenDevice = null;
     appRouteObserver.unsubscribe(this);
     super.dispose();
   }
@@ -138,6 +160,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
                 ref.read(authProvider.notifier).logout();
               } else if (value == 'en' || value == 'fa') {
                 ref.read(localeProvider.notifier).setLocale(Locale(value));
+                // Alerts and SMS in the same language as the app.
+                ApiClient.instance
+                    .patch<dynamic>('/notify/prefs', body: {'lang': value})
+                    .then((_) => NotifyBridge.syncPrefs())
+                    .catchError((_) => null);
+              } else if (value == 'notifications') {
+                context.push('/notifications');
               } else if (value == 'onboarding') {
                 await SecureStorage.setOnboardingDone(false);
                 if (context.mounted) context.go('/onboarding');
@@ -155,6 +184,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
                     style: const TextStyle(color: Colors.grey)),
               ),
               const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'notifications',
+                child: Row(children: [
+                  const Icon(Icons.notifications_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Text(NotifyStrings.of(context).title),
+                ]),
+              ),
               PopupMenuItem(
                 value: 'households',
                 child: Text(l10n.manageHouseholds),

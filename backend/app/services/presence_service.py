@@ -46,6 +46,12 @@ async def sweep_stale_devices(realtime=None) -> int:
             await db.commit()
     for st in rows:
         logger.info("Device %s silent since %s -> offline", st.device_id, st.last_seen_at)
+        try:
+            from app.services.notification_service import device_went_offline
+
+            device_went_offline(st.device_id, "timeout")
+        except Exception:
+            logger.warning("Offline alert for %s failed", st.device_id)
         if realtime is not None:
             try:
                 await realtime.broadcast(st.device_id, "connectivity_change",

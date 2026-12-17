@@ -329,6 +329,34 @@ Optional header: `X-Device-Token: <local_token>`.
 
 App control order: SoftAP → LAN → cloud REST. Customers never run a broker.
 
+## 8b. Notifications (no Google / Firebase)
+
+Alerts are produced by the server from plug MQTT messages and delivered three ways,
+each chosen by the user:
+
+| Channel | What | Who |
+|---|---|---|
+| App | live stream to the phone's background service + catch-up | everyone with access who enabled it |
+| Bale | message from the Bale bot (phone must be linked) | same |
+| SMS | faults only, max one per plug per owner per 30 min | plug owners (household admins) only |
+
+Kinds: `fault`, `recovered`, `offline` (after 60 s grace), `online` (only after an
+`offline` alert), `power` (button or another person; never the person who pressed).
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET / PATCH | `/v1/notify/prefs` | JWT | where (`via_app`, `via_bale`, `via_sms`) and what (`ev_fault`, `ev_recovered`, `ev_offline`, `ev_power`), `muted_devices`, `lang` |
+| POST | `/v1/notify/clients` | JWT | register this phone → `{token, last_id}` |
+| DELETE | `/v1/notify/clients` | `X-Client-Token` | logout: stop alerts on this phone |
+| GET | `/v1/notify/stream?after=N` | `X-Client-Token` | server-sent events: missed alerts, then live ones; `: ping` every 25 s |
+| GET | `/v1/notify/pending?after=N` | `X-Client-Token` | catch-up (every ~15 min if the stream was stopped) |
+| GET | `/v1/notify` | JWT | recent alerts |
+| POST | `/v1/notify/test` | JWT | test alert (app/Bale, never SMS) |
+
+Alert item: `{"id": 42, "kind": "fault", "device_id": "…", "title": "…", "body": "…", "created_at": "…"}`.
+With no internet on the phone, the app's service reads `http://{lan_ip}/v1/info` of
+each plug every 20 s and shows fault / cleared alerts itself.
+
 ## 9. Error Responses
 
 All errors follow RFC 7807:

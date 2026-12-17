@@ -10,6 +10,7 @@ from app.models.device_network_config import DeviceNetworkConfig
 from app.models.automation_rule import AutomationRule
 from app.models.schedule import Schedule
 from app.models.bale_chat_link import BaleChatLink
+from app.models.notification import Notification, NotificationPrefs, PushClient
 
 __all__ = [
     "Base",
@@ -26,4 +27,7 @@ __all__ = [
     "AutomationRule",
     "Schedule",
     "BaleChatLink",
+    "Notification",
+    "NotificationPrefs",
+    "PushClient",
 ]

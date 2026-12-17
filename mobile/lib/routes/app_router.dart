@@ -19,6 +19,7 @@ import '../presentation/screens/help/help_screen.dart';
 import '../presentation/screens/onboarding/onboarding_screen.dart';
 import '../presentation/screens/households/households_screen.dart';
 import '../presentation/screens/shares/household_shares_screen.dart';
+import '../presentation/screens/notifications/notification_settings_screen.dart';
 import 'app_route_observer.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -98,6 +99,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/shares/incoming',
         builder: (_, __) => const IncomingSharesScreen(),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationSettingsScreen(),
       ),
       GoRoute(
         path: '/households',
